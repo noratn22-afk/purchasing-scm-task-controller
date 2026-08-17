@@ -1,0 +1,2791 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Purchasing & SCM Task Controller - Zero Miss System</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0fdf4',
+              100: '#dcfce7',
+              500: '#16a34a',
+              600: '#15803d',
+              700: '#166534',
+              900: '#14532d',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Google Fonts & Lucide Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- React & Babel for Browser Execution -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- SheetJS for Excel Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    const INITIAL_ORDERS = [
+      {
+        id: "ORD-20260811-01",
+        stt: 1,
+        stage: "BÁO GIÁ",
+        ncc: "Đang hỏi 3 Nhà Cung Cấp",
+        requester: "Chị Mai - Purchasing",
+        orderTime: "11/08/2026 08:30",
+        lastModified: "11/08/2026 09:15",
+        deadline: "11/08/2026 16:00",
+        progress: "Đang chờ 2 NCC gửi báo giá bổ sung đợt 1.",
+        waitingFor: "Chờ NCC Báo Giá Mới",
+        nextAction: "Follow-up hối báo giá từ Hải Hà & Nam Long trước 14:00",
+        risk: "HIGH",
+        finalStatus: "PENDING",
+        notes: "Mặt hàng gấp cho kho đông nhà hàng Quận 1",
+        history: [
+          "11/08/2026 08:30 - Tiếp nhận order từ chị Mai",
+          "11/08/2026 09:00 - Gửi RFQ Lần 1 tới 3 NCC (Tân Phát, Hải Hà, Nam Long)",
+          "11/08/2026 10:15 - Nhận báo giá từ NCC Tân Phát"
+        ],
+        rfqs: [
+          {
+            rfqId: "RFQ-20260811-01",
+            roundName: "RFQ Đợt 1 - Khảo sát giá thiết bị & nguyên liệu",
+            sentDate: "11/08/2026 09:00",
+            deadline: "11/08/2026 14:00",
+            notes: "Gửi spec chi tiết qua Zalo cho Sales 3 NCC",
+            targetNccs: [
+              { nccId: "NCC-001", nccName: "Công ty TNHH Thực Phẩm Sạch Hải Hà", status: "WAITING", note: "Đã đọc Zalo, hứa báo giá trước 14h" },
+              { nccId: "NCC-003", nccName: "Điện Máy Công Nghiệp Tân Phát", status: "QUOTED", note: "Đã gửi báo giá 18.5 triệu" },
+              { nccId: "NCC-004", nccName: "Thiết Bị Điện Kỹ Thuật Nam Long", status: "WAITING", note: "Chưa phản hồi" }
+            ]
+          }
+        ],
+        items: [
+          {
+            lineId: "LINE-101",
+            materialId: "VT-LANH-01",
+            itemName: "Máy Nén Cụm Lốc Danfoss 5HP",
+            spec: "Model MTZ64, Gas R404a, 3 Pha 380V",
+            unit: "Cụm",
+            quantity: 2,
+            targetPrice: "18,000,000",
+            targetNccIds: ["NCC-003", "NCC-004"],
+            quotes: [
+              {
+                quoteId: "Q-101-1",
+                rfqId: "RFQ-20260811-01",
+                nccId: "NCC-003",
+                nccName: "Điện Máy Công Nghiệp Tân Phát",
+                unitPrice: "18,500,000",
+                leadTime: "1-2 ngày",
+                warranty: "12 tháng",
+                notes: "Bao gồm chi phí vận chuyển & lắp đặt",
+                quoteDate: "11/08/2026 10:15",
+                isWinner: true
+              },
+              {
+                quoteId: "Q-101-2",
+                rfqId: "RFQ-20260811-01",
+                nccId: "NCC-004",
+                nccName: "Thiết Bị Điện Kỹ Thuật Nam Long",
+                unitPrice: "19,200,000",
+                leadTime: "3-5 ngày",
+                warranty: "6 tháng",
+                notes: "Chưa gồm VAT",
+                quoteDate: "11/08/2026 11:30",
+                isWinner: false
+              }
+            ]
+          },
+          {
+            lineId: "LINE-102",
+            materialId: "VT-THIT-01",
+            itemName: "Bò Mỹ nguyên khối (Choice Ribeye)",
+            spec: "Thịt bò đông lạnh nhập khẩu chính ngạch",
+            unit: "kg",
+            quantity: 50,
+            targetPrice: "340,000",
+            targetNccIds: ["NCC-001"],
+            quotes: [
+              {
+                quoteId: "Q-102-1",
+                rfqId: "RFQ-20260811-01",
+                nccId: "NCC-001",
+                nccName: "Công ty TNHH Thực Phẩm Sạch Hải Hà",
+                unitPrice: "350,000",
+                leadTime: "Giao ngay trong ngày",
+                warranty: "VSATTP",
+                notes: "Đã gồm VAT & giao kho Q1",
+                quoteDate: "11/08/2026 09:30",
+                isWinner: true
+              }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const INITIAL_NCC = [
+      {
+        id: "NCC-001",
+        nccName: "Công ty TNHH Thực Phẩm Sạch Hải Hà",
+        contactName: "Tuấn",
+        title: "Anh",
+        phone: "0908 123 456",
+        mail: "tuan.haiha@gmail.com",
+        category: "Thực Phẩm & Thịt Đông Lạnh",
+        notes: "NCC chính mặt hàng Bò Mỹ & Thịt Heo nhập khẩu"
+      },
+      {
+        id: "NCC-002",
+        nccName: "Bao Bì Xanh Việt Nam",
+        contactName: "Hương",
+        title: "Chị",
+        phone: "0912 345 678",
+        mail: "huong.baobixanh@gmail.com",
+        category: "Bao Bì & Hộp Giấy",
+        notes: "Cung cấp hộp Kraft, ly giấy, khăn lạnh"
+      },
+      {
+        id: "NCC-003",
+        nccName: "Điện Máy Công Nghiệp Tân Phát",
+        contactName: "Tân",
+        title: "Anh",
+        phone: "0989 999 888",
+        mail: "tan.dienmay@gmail.com",
+        category: "Điện Lạnh & Thiết Bị Kho",
+        notes: "Đội kỹ thuật bảo trì tủ đông, điều hòa công nghiệp"
+      },
+      {
+        id: "NCC-004",
+        nccName: "Thiết Bị Điện Kỹ Thuật Nam Long",
+        contactName: "Long",
+        title: "Anh",
+        phone: "0933 111 222",
+        mail: "long.namlong@gmail.com",
+        category: "Vật Tư Điện",
+        notes: "Chuyên thiết bị điện, aptomat, dây cáp"
+      }
+    ];
+
+    const INITIAL_VAT_TU = [
+      {
+        stt: 1,
+        id: "VT-LANH-01",
+        itemName: "Máy Nén Cụm Lốc Danfoss 5HP",
+        spec: "Model MTZ64, Gas R404a, 3 Pha 380V",
+        unit: "Cụm",
+        refPrice: "18,500,000",
+        ncc: "Điện Máy Công Nghiệp Tân Phát",
+        notes: "Dùng cho kho đông tổng - Bảo hành 12 tháng"
+      },
+      {
+        stt: 2,
+        id: "VT-DIEN-01",
+        itemName: "Aptomat Cầu Dao Tự Động Schneider 3P 63A",
+        spec: "MCB EasyPact EZC100H3063 30kA",
+        unit: "Cái",
+        refPrice: "720,000",
+        ncc: "Thiết Bị Điện Kỹ Thuật Nam Long",
+        notes: "Lắp tủ điện tổng kho đông"
+      },
+      {
+        stt: 3,
+        id: "VT-THIT-01",
+        itemName: "Bò Mỹ nguyên khối (Choice Ribeye)",
+        spec: "Thịt bò đông lạnh nhập khẩu chính ngạch",
+        unit: "kg",
+        refPrice: "350,000",
+        ncc: "Công ty TNHH Thực Phẩm Sạch Hải Hà",
+        notes: "Mặt hàng thực phẩm tươi kho đông"
+      }
+    ];
+
+    const INITIAL_MASTER_NOTES = [
+      {
+        id: "NOTE-001",
+        category: "Quy Định Mua Hàng",
+        title: "Quy trình duyệt PO trên 5.000.000đ",
+        content: "Mọi đơn hàng giá trị trên 5 triệu đồng bắt buộc phải có ít nhất 2-3 báo giá cạnh tranh từ các NCC khác nhau.",
+        author: "Chị Mai",
+        date: "01/08/2026"
+      }
+    ];
+
+    const INITIAL_NCC_VATTU_MATRIX = [
+      {
+        id: "MX-001",
+        nccName: "Điện Máy Công Nghiệp Tân Phát",
+        materialId: "VT-LANH-01",
+        materialName: "Máy Nén Cụm Lốc Danfoss 5HP",
+        category: "Vật Tư Lạnh",
+        leadTime: "1-2 ngày",
+        preferredRank: "NCC Chiến Lược",
+        notes: "Hàng luôn có sẵn tại kho Q1"
+      }
+    ];
+
+    const ORDER_PROGRESS_OPTIONS = [
+      "Đã chốt xong đơn giá và lịch giao với NCC, đang tiến hành lập PO chính thức.",
+      "Đang chờ các NCC gửi báo giá đợt 1",
+      "Đã nhận báo giá, đang tiến hành so sánh chọn NCC chiến lược",
+      "Không"
+    ];
+
+    const ORDER_ACTION_OPTIONS = [
+      "Lập và trình ký PO chính thức",
+      "Hối NCC gửi báo giá bổ sung",
+      "Làm DNTT (Đề nghị thanh toán)",
+      "Không"
+    ];
+
+    function App() {
+      const [orders, setOrders] = useState(() => {
+        const saved = localStorage.getItem('scm_task_orders_v9');
+        return saved ? JSON.parse(saved) : INITIAL_ORDERS;
+      });
+
+      const [nccList, setNccList] = useState(() => {
+        const saved = localStorage.getItem('scm_ncc_list_v3');
+        return saved ? JSON.parse(saved) : INITIAL_NCC;
+      });
+
+      const [vatTuList, setVatTuList] = useState(() => {
+        const saved = localStorage.getItem('scm_vattu_unified_list_v3');
+        return saved ? JSON.parse(saved) : INITIAL_VAT_TU;
+      });
+
+      const [masterNotes, setMasterNotes] = useState(() => {
+        const saved = localStorage.getItem('scm_master_notes');
+        return saved ? JSON.parse(saved) : INITIAL_MASTER_NOTES;
+      });
+
+      const [nccVatTuMatrix, setNccVatTuMatrix] = useState(() => {
+        const saved = localStorage.getItem('scm_ncc_vattu_matrix');
+        return saved ? JSON.parse(saved) : INITIAL_NCC_VATTU_MATRIX;
+      });
+
+      const [activeTab, setActiveTab] = useState('dashboard');
+      const [searchQuery, setSearchQuery] = useState('');
+      const [statusFilter, setStatusFilter] = useState('ALL');
+      const [riskFilter, setRiskFilter] = useState('ALL');
+      const [stageFilter, setStageFilter] = useState('ALL');
+
+      const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+      const [editingOrder, setEditingOrder] = useState(null);
+
+      const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false);
+      const [selectedQuoteOrder, setSelectedQuoteOrder] = useState(null);
+
+      const [isNccModalOpen, setIsNccModalOpen] = useState(false);
+      const [editingNcc, setEditingNcc] = useState(null);
+
+      const [isMaterialModalOpen, setIsMaterialModalOpen] = useState(false);
+      const [editingMaterial, setEditingMaterial] = useState(null);
+
+      const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+      const [editingNote, setEditingNote] = useState(null);
+
+      const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
+      const [editingMatrix, setEditingMatrix] = useState(null);
+
+      const [zaloModalOrder, setZaloModalOrder] = useState(null);
+      const [confirmModal, setConfirmModal] = useState({ open: false, title: '', message: '', onConfirm: null });
+
+      const [sheetUrl, setSheetUrl] = useState(() => localStorage.getItem('scm_sheet_api_url') || '');
+      const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+      const [isSyncing, setIsSyncing] = useState(false);
+
+      useEffect(() => { localStorage.setItem('scm_task_orders_v9', JSON.stringify(orders)); }, [orders]);
+      useEffect(() => { localStorage.setItem('scm_ncc_list_v3', JSON.stringify(nccList)); }, [nccList]);
+      useEffect(() => { localStorage.setItem('scm_vattu_unified_list_v3', JSON.stringify(vatTuList)); }, [vatTuList]);
+      useEffect(() => { localStorage.setItem('scm_master_notes', JSON.stringify(masterNotes)); }, [masterNotes]);
+      useEffect(() => { localStorage.setItem('scm_ncc_vattu_matrix', JSON.stringify(nccVatTuMatrix)); }, [nccVatTuMatrix]);
+      useEffect(() => { localStorage.setItem('scm_sheet_api_url', sheetUrl); }, [sheetUrl]);
+
+      useEffect(() => {
+        if (window.lucide) {
+          window.lucide.createIcons();
+        }
+      });
+
+      const handleSyncToGoogleSheet = async () => {
+        if (!sheetUrl) {
+          showNotice('Cấu hình Google Sheet', 'Vui lòng dán URL Google Apps Script Web App trước khi thực hiện đồng bộ!');
+          setIsSyncModalOpen(true);
+          return;
+        }
+        setIsSyncing(true);
+        try {
+          const payload = { orders, nccList, vatTuList, masterNotes, nccVatTuMatrix };
+          await fetch(sheetUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          showNotice('Đồng bộ thành công', 'Đã gửi toàn bộ dữ liệu lên Google Sheet!');
+        } catch (error) {
+          console.error(error);
+          showNotice('Lỗi đồng bộ', 'Không thể đồng bộ: ' + error.message);
+        } finally {
+          setIsSyncing(false);
+        }
+      };
+
+      const showNotice = (title, message) => {
+        setConfirmModal({
+          open: true,
+          title: title,
+          message: message,
+          onConfirm: () => setConfirmModal({ open: false }),
+          singleButton: true
+        });
+      };
+
+      const waitingOptions = useMemo(() => {
+        const options = ["Không", "Chờ NCC Báo Giá Mới"];
+        nccList.forEach(item => {
+          const person = `${item.title ? item.title + ' ' : ''}${item.contactName} - ${item.nccName}`;
+          if (!options.includes(person)) options.push(person);
+        });
+        return options;
+      }, [nccList]);
+
+      const stats = useMemo(() => {
+        const total = orders.length;
+        const pending = orders.filter(o => o.finalStatus === 'PENDING').length;
+        const completed = orders.filter(o => o.finalStatus === 'COMPLETED').length;
+        const highRisk = orders.filter(o => o.finalStatus === 'PENDING' && o.risk === 'HIGH').length;
+        const waiting = orders.filter(o => o.finalStatus === 'PENDING' && o.waitingFor && o.waitingFor !== 'Không').length;
+        const quoteCount = orders.filter(o => (o.stage || 'BÁO GIÁ') === 'BÁO GIÁ').length;
+        const orderCount = orders.filter(o => o.stage === 'ORDER').length;
+        return { total, pending, completed, highRisk, waiting, quoteCount, orderCount };
+      }, [orders]);
+
+      const handleSaveOrder = (orderData) => {
+        const nowString = new Date().toLocaleString('vi-VN');
+        if (editingOrder) {
+          setOrders(prev => prev.map(o => o.id === orderData.id ? {
+            ...orderData,
+            lastModified: nowString,
+            history: [...(o.history || []), `${nowString} - Cập nhật thông tin Order & Line Items`]
+          } : o));
+        } else {
+          const newId = `ORD-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(orders.length + 1).padStart(2, '0')}`;
+          const newOrder = {
+            ...orderData,
+            id: newId,
+            stt: orders.length + 1,
+            orderTime: orderData.orderTime || nowString,
+            lastModified: nowString,
+            history: [`${nowString} - Tạo mới Order với ${orderData.items?.length || 0} line items`]
+          };
+          setOrders(prev => [newOrder, ...prev]);
+        }
+        setIsOrderModalOpen(false);
+        setEditingOrder(null);
+      };
+
+      const handleUpdateOrderQuotesAndRfqs = (updatedOrder) => {
+        const nowString = new Date().toLocaleString('vi-VN');
+        setOrders(prev => prev.map(o => o.id === updatedOrder.id ? {
+          ...updatedOrder,
+          lastModified: nowString,
+          history: [...(updatedOrder.history || []), `${nowString} - Cập nhật báo giá / RFQs`]
+        } : o));
+        if (selectedQuoteOrder?.id === updatedOrder.id) {
+          setSelectedQuoteOrder(updatedOrder);
+        }
+      };
+
+      const handleDeleteOrder = (id) => {
+        setConfirmModal({
+          open: true,
+          title: "Xác nhận xóa Order",
+          message: `Bạn có chắc chắn muốn xóa order ID [${id}]?`,
+          onConfirm: () => {
+            setOrders(prev => prev.filter(o => o.id !== id));
+            setConfirmModal({ open: false });
+          }
+        });
+      };
+
+      const handleSaveNcc = (nccData) => {
+        if (editingNcc) {
+          setNccList(prev => prev.map(item => item.id === nccData.id ? nccData : item));
+        } else {
+          const newNcc = {
+            ...nccData,
+            id: `NCC-${String(nccList.length + 1).padStart(3, '0')}`
+          };
+          setNccList(prev => [...prev, newNcc]);
+        }
+        setIsNccModalOpen(false);
+        setEditingNcc(null);
+      };
+
+      const handleDeleteNcc = (id) => {
+        setConfirmModal({
+          open: true,
+          title: "Xóa Nhà Cung Cấp",
+          message: "Bạn có chắc chắn muốn xóa nhà cung cấp này?",
+          onConfirm: () => {
+            setNccList(prev => prev.filter(item => item.id !== id));
+            setConfirmModal({ open: false });
+          }
+        });
+      };
+
+      const handleSaveMaterial = (itemData) => {
+        if (editingMaterial) {
+          setVatTuList(prev => prev.map(i => i.id === editingMaterial.id ? itemData : i));
+        } else {
+          const exists = vatTuList.some(i => i.id.toLowerCase() === itemData.id.toLowerCase());
+          if (exists) {
+            showNotice('Lỗi mã hàng', `Mã hàng "${itemData.id}" đã tồn tại! Vui lòng chọn mã khác.`);
+            return;
+          }
+          const newItem = {
+            ...itemData,
+            stt: vatTuList.length + 1
+          };
+          setVatTuList(prev => [...prev, newItem]);
+        }
+        setIsMaterialModalOpen(false);
+        setEditingMaterial(null);
+      };
+
+      const handleDeleteMaterial = (id) => {
+        setConfirmModal({
+          open: true,
+          title: "Xóa Mã Vật Tư",
+          message: "Bạn có chắc muốn xóa mã vật tư này?",
+          onConfirm: () => {
+            setVatTuList(prev => prev.filter(i => i.id !== id));
+            setConfirmModal({ open: false });
+          }
+        });
+      };
+
+      const handleSaveNote = (noteData) => {
+        if (editingNote) {
+          setMasterNotes(prev => prev.map(n => n.id === noteData.id ? noteData : n));
+        } else {
+          const newNote = {
+            ...noteData,
+            id: `NOTE-${String(masterNotes.length + 1).padStart(3, '0')}`,
+            date: new Date().toLocaleDateString('vi-VN')
+          };
+          setMasterNotes(prev => [newNote, ...prev]);
+        }
+        setIsNoteModalOpen(false);
+        setEditingNote(null);
+      };
+
+      const handleDeleteNote = (id) => {
+        setConfirmModal({
+          open: true,
+          title: "Xóa Ghi Chú Master",
+          message: "Bạn có chắc muốn xóa ghi chú này?",
+          onConfirm: () => {
+            setMasterNotes(prev => prev.filter(n => n.id !== id));
+            setConfirmModal({ open: false });
+          }
+        });
+      };
+
+      const handleSaveMatrix = (matrixData) => {
+        if (editingMatrix) {
+          setNccVatTuMatrix(prev => prev.map(m => m.id === matrixData.id ? matrixData : m));
+        } else {
+          const newMatrix = {
+            ...matrixData,
+            id: `MX-${String(nccVatTuMatrix.length + 1).padStart(3, '0')}`
+          };
+          setNccVatTuMatrix(prev => [...prev, newMatrix]);
+        }
+        setIsMatrixModalOpen(false);
+        setEditingMatrix(null);
+      };
+
+      const handleDeleteMatrix = (id) => {
+        setConfirmModal({
+          open: true,
+          title: "Xóa Liên Kết NCC & Vật Tư",
+          message: "Bạn có chắc muốn xóa ánh xạ này?",
+          onConfirm: () => {
+            setNccVatTuMatrix(prev => prev.filter(m => m.id !== id));
+            setConfirmModal({ open: false });
+          }
+        });
+      };
+
+      const exportMultiSheetExcel = () => {
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(orders), "Master_Tracker");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(nccList), "Master_NCC");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vatTuList), "Vat_Tu");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(masterNotes), "Master_Notes");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(nccVatTuMatrix), "NCC_Vat_Tu_Matrix");
+        XLSX.writeFile(wb, `SCM_Master_Controller_${new Date().toISOString().slice(0,10)}.xlsx`);
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col pb-12">
+          {/* Header */}
+          <header className="bg-slate-900 text-white shadow-xl sticky top-0 z-30">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="bg-gradient-to-tr from-brand-600 to-brand-500 p-2 rounded-xl text-white font-black text-xl flex items-center justify-center shadow-lg">
+                  <i data-lucide="shield-check" className="w-6 h-6"></i>
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <h1 className="font-bold text-lg tracking-tight text-white">SCM Task Controller</h1>
+                    <span className="bg-brand-500/20 text-brand-400 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-brand-500/30 uppercase">
+                      Zero Miss System
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">Multi-Quote RFQ • LineId Item Tracking • Master NCC</p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => setIsSyncModalOpen(true)}
+                  className="bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs px-3 py-2 rounded-lg flex items-center space-x-1.5 transition"
+                >
+                  <i data-lucide="link" className="w-4 h-4"></i>
+                  <span>Cấu hình Sheet</span>
+                </button>
+
+                <button
+                  onClick={handleSyncToGoogleSheet}
+                  disabled={isSyncing}
+                  className="bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs px-3 py-2 rounded-lg flex items-center space-x-1.5 transition"
+                >
+                  <i data-lucide="refresh-cw" className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`}></i>
+                  <span>{isSyncing ? 'Đang gửi...' : 'Đồng bộ Sheet'}</span>
+                </button>
+
+                <button
+                  onClick={() => { setEditingOrder(null); setIsOrderModalOpen(true); }}
+                  className="bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs px-3 py-2 rounded-lg flex items-center space-x-1.5 transition"
+                >
+                  <i data-lucide="plus-circle" className="w-4 h-4"></i>
+                  <span>+ Order / RFQ Mới</span>
+                </button>
+
+                <button
+                  onClick={exportMultiSheetExcel}
+                  className="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs px-3 py-2 rounded-lg flex items-center space-x-1.5 transition"
+                >
+                  <i data-lucide="file-spreadsheet" className="w-4 h-4"></i>
+                  <span className="hidden sm:inline">Xuất Excel</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-slate-800 border-t border-slate-700/80 px-4 sm:px-6 lg:px-8">
+              <div className="max-w-7xl mx-auto flex space-x-1 sm:space-x-2 overflow-x-auto custom-scrollbar">
+                <TabButton id="dashboard" icon="layout-dashboard" label="Dashboard" activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="tracker" icon="table" label={`Master Order (${orders.length})`} activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="ncc" icon="users" label={`Master NCC (${nccList.length})`} activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="vattu" icon="package" label={`📦 Vật Tư (${vatTuList.length})`} activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="master_notes" icon="file-text" label={`📝 Master Notes (${masterNotes.length})`} activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="ncc_vattu" icon="link" label={`🔗 NCC × Vật Tư (${nccVatTuMatrix.length})`} activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="followup" icon="bell" label="Follow-up" badge={stats.highRisk} activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="handover" icon="user-check" label="Bàn Giao & Lịch Sử" activeTab={activeTab} setActiveTab={setActiveTab} />
+              </div>
+            </div>
+          </header>
+
+          {/* Main Container */}
+          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 flex-1 w-full">
+            {activeTab === 'dashboard' && (
+              <DashboardView 
+                stats={stats} 
+                orders={orders} 
+                setActiveTab={setActiveTab}
+                setRiskFilter={setRiskFilter}
+                setStatusFilter={setStatusFilter}
+                setStageFilter={setStageFilter}
+                setZaloModalOrder={setZaloModalOrder}
+                setEditingOrder={setEditingOrder}
+                setIsOrderModalOpen={setIsOrderModalOpen}
+                onOpenQuotes={(order) => { setSelectedQuoteOrder(order); setIsQuoteModalOpen(true); }}
+              />
+            )}
+
+            {activeTab === 'tracker' && (
+              <OrderTrackerView 
+                orders={orders}
+                searchQuery={searchQuery}
+                setSearchQuery={setSearchQuery}
+                statusFilter={statusFilter}
+                setStatusFilter={setStatusFilter}
+                riskFilter={riskFilter}
+                setRiskFilter={setRiskFilter}
+                stageFilter={stageFilter}
+                setStageFilter={setStageFilter}
+                onEdit={(order) => { setEditingOrder(order); setIsOrderModalOpen(true); }}
+                onDelete={handleDeleteOrder}
+                onOpenQuotes={(order) => { setSelectedQuoteOrder(order); setIsQuoteModalOpen(true); }}
+                onStatusChange={(id, status) => {
+                  const nowStr = new Date().toLocaleString('vi-VN');
+                  setOrders(prev => prev.map(o => o.id === id ? {
+                    ...o,
+                    finalStatus: status,
+                    lastModified: nowStr,
+                    history: [...(o.history || []), `${nowStr} - Cập nhật trạng thái final: ${status}`]
+                  } : o));
+                }}
+                onStageChange={(id, stage) => {
+                  const nowStr = new Date().toLocaleString('vi-VN');
+                  setOrders(prev => prev.map(o => o.id === id ? {
+                    ...o,
+                    stage: stage,
+                    lastModified: nowStr,
+                    history: [...(o.history || []), `${nowStr} - Chuyển giai đoạn sang: ${stage}`]
+                  } : o));
+                }}
+                onZaloMessage={(order) => setZaloModalOrder(order)}
+              />
+            )}
+
+            {activeTab === 'ncc' && (
+              <MasterNccView 
+                nccList={nccList}
+                onAdd={() => { setEditingNcc(null); setIsNccModalOpen(true); }}
+                onEdit={(ncc) => { setEditingNcc(ncc); setIsNccModalOpen(true); }}
+                onDelete={handleDeleteNcc}
+              />
+            )}
+
+            {activeTab === 'vattu' && (
+              <MaterialUnifiedView 
+                data={vatTuList}
+                onAdd={() => { setEditingMaterial(null); setIsMaterialModalOpen(true); }}
+                onEdit={(item) => { setEditingMaterial(item); setIsMaterialModalOpen(true); }}
+                onDelete={handleDeleteMaterial}
+              />
+            )}
+
+            {activeTab === 'master_notes' && (
+              <MasterNotesView 
+                notes={masterNotes}
+                onAdd={() => { setEditingNote(null); setIsNoteModalOpen(true); }}
+                onEdit={(note) => { setEditingNote(note); setIsNoteModalOpen(true); }}
+                onDelete={handleDeleteNote}
+              />
+            )}
+
+            {activeTab === 'ncc_vattu' && (
+              <NccVattuMatrixView 
+                matrixData={nccVatTuMatrix}
+                onAdd={() => { setEditingMatrix(null); setIsMatrixModalOpen(true); }}
+                onEdit={(item) => { setEditingMatrix(item); setIsMatrixModalOpen(true); }}
+                onDelete={handleDeleteMatrix}
+              />
+            )}
+
+            {activeTab === 'followup' && (
+              <FollowUpView 
+                orders={orders.filter(o => o.finalStatus === 'PENDING')}
+                onZaloMessage={(order) => setZaloModalOrder(order)}
+                onEdit={(order) => { setEditingOrder(order); setIsOrderModalOpen(true); }}
+                onOpenQuotes={(order) => { setSelectedQuoteOrder(order); setIsQuoteModalOpen(true); }}
+              />
+            )}
+
+            {activeTab === 'handover' && (
+              <HandoverView orders={orders} />
+            )}
+          </main>
+
+          {/* Sync Modal */}
+          {isSyncModalOpen && (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 space-y-4">
+                <div className="flex items-center justify-between border-b pb-3">
+                  <h3 className="font-bold text-slate-900 text-base">Cấu Hình Liên Kết Google Sheet</h3>
+                  <button onClick={() => setIsSyncModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" className="w-5 h-5"></i>
+                  </button>
+                </div>
+                <div className="space-y-3 text-xs">
+                  <p className="text-slate-600">Dán URL Web App của Google Apps Script để thực hiện đồng bộ dữ liệu:</p>
+                  <input
+                    type="text"
+                    value={sheetUrl}
+                    onChange={(e) => setSheetUrl(e.target.value)}
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="w-full p-2.5 border border-slate-300 rounded-lg font-mono text-slate-800"
+                  />
+                </div>
+                <div className="flex justify-end space-x-2 pt-2 border-t">
+                  <button onClick={() => setIsSyncModalOpen(false)} className="px-4 py-2 bg-brand-600 text-white rounded-lg text-xs font-semibold hover:bg-brand-500">
+                    Lưu cấu hình
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Order Modal (Tạo / Sửa Order & Line Items) */}
+          {isOrderModalOpen && (
+            <OrderModal 
+              order={editingOrder} 
+              waitingOptions={waitingOptions}
+              nccList={nccList}
+              vatTuList={vatTuList}
+              onClose={() => { setIsOrderModalOpen(false); setEditingOrder(null); }}
+              onSave={handleSaveOrder}
+            />
+          )}
+
+          {/* Multi-Quote & RFQ Tracker Modal */}
+          {isQuoteModalOpen && selectedQuoteOrder && (
+            <MultiQuoteModal 
+              order={selectedQuoteOrder}
+              nccList={nccList}
+              onClose={() => { setIsQuoteModalOpen(false); setSelectedQuoteOrder(null); }}
+              onUpdateOrder={handleUpdateOrderQuotesAndRfqs}
+            />
+          )}
+
+          {/* Master NCC Modal */}
+          {isNccModalOpen && (
+            <NccModal 
+              ncc={editingNcc}
+              onClose={() => { setIsNccModalOpen(false); setEditingNcc(null); }}
+              onSave={handleSaveNcc}
+            />
+          )}
+
+          {/* Material Modal */}
+          {isMaterialModalOpen && (
+            <MaterialModal 
+              material={editingMaterial}
+              nccList={nccList}
+              onClose={() => { setIsMaterialModalOpen(false); setEditingMaterial(null); }}
+              onSave={handleSaveMaterial}
+            />
+          )}
+
+          {/* Master Notes Modal */}
+          {isNoteModalOpen && (
+            <MasterNotesModal 
+              note={editingNote}
+              onClose={() => { setIsNoteModalOpen(false); setEditingNote(null); }}
+              onSave={handleSaveNote}
+            />
+          )}
+
+          {/* Matrix Modal */}
+          {isMatrixModalOpen && (
+            <NccVattuMatrixModal 
+              matrixItem={editingMatrix}
+              nccList={nccList}
+              onClose={() => { setIsMatrixModalOpen(false); setEditingMatrix(null); }}
+              onSave={handleSaveMatrix}
+            />
+          )}
+
+          {/* Zalo Message Draft Modal */}
+          {zaloModalOrder && (
+            <ZaloDraftModal 
+              order={zaloModalOrder} 
+              nccList={nccList}
+              onClose={() => setZaloModalOrder(null)} 
+            />
+          )}
+
+          {/* Custom Notification & Confirmation Modal */}
+          {confirmModal.open && (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+                <div className="flex items-center space-x-3 text-brand-700">
+                  <i data-lucide={confirmModal.singleButton ? "info" : "alert-triangle"} className="w-6 h-6"></i>
+                  <h3 className="font-bold text-lg text-slate-900">{confirmModal.title}</h3>
+                </div>
+                <p className="text-sm text-slate-600">{confirmModal.message}</p>
+                <div className="flex justify-end space-x-3 pt-2">
+                  {!confirmModal.singleButton && (
+                    <button onClick={() => setConfirmModal({ open: false })} className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700">Hủy</button>
+                  )}
+                  <button onClick={confirmModal.onConfirm} className="px-4 py-2 bg-brand-600 text-white rounded-lg text-xs font-semibold hover:bg-brand-700">
+                    {confirmModal.singleButton ? 'Đóng' : 'Xác nhận'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function TabButton({ id, icon, label, badge, activeTab, setActiveTab }) {
+      const isActive = activeTab === id;
+      return (
+        <button
+          onClick={() => setActiveTab(id)}
+          className={`py-3 px-3 text-xs sm:text-sm font-medium border-b-2 flex items-center space-x-2 whitespace-nowrap transition ${
+            isActive ? 'border-brand-500 text-brand-400 font-semibold' : 'border-transparent text-slate-300 hover:text-white'
+          }`}
+        >
+          <i data-lucide={icon} className="w-4 h-4"></i>
+          <span>{label}</span>
+          {badge > 0 && (
+            <span className="bg-red-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full animate-pulse ml-1">
+              {badge}
+            </span>
+          )}
+        </button>
+      );
+    }
+
+    function DashboardView({ stats, orders, setActiveTab, setRiskFilter, setStatusFilter, setStageFilter, setZaloModalOrder, setEditingOrder, setIsOrderModalOpen, onOpenQuotes }) {
+      const [search, setSearch] = useState('');
+      const filteredOrders = useMemo(() => {
+        if (!search) return [];
+        return orders.filter(o => 
+          o.id.toLowerCase().includes(search.toLowerCase()) ||
+          (o.ncc && o.ncc.toLowerCase().includes(search.toLowerCase())) ||
+          (o.items && o.items.some(i => i.itemName.toLowerCase().includes(search.toLowerCase()) || i.lineId.toLowerCase().includes(search.toLowerCase())))
+        );
+      }, [orders, search]);
+
+      const highRiskOrders = orders.filter(o => o.finalStatus === 'PENDING' && o.risk === 'HIGH');
+      const waitingOrders = orders.filter(o => o.finalStatus === 'PENDING' && o.waitingFor && o.waitingFor !== 'Không');
+
+      return (
+        <div className="space-y-6">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+            <h3 className="font-bold text-slate-900 text-sm">Tìm kiếm nhanh Dashboard</h3>
+            <div className="relative flex-1 sm:w-80">
+              <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="text"
+                placeholder="Nhập mã order, lineId, NCC, mặt hàng..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+          </div>
+
+          {search && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+              <h4 className="font-bold text-xs text-slate-700 mb-2">Kết quả tìm kiếm ({filteredOrders.length}):</h4>
+              {filteredOrders.length === 0 ? (
+                <p className="text-xs text-slate-500 italic">Không tìm thấy kết quả phù hợp.</p>
+              ) : (
+                <div className="space-y-2">
+                  {filteredOrders.map(order => (
+                    <div key={order.id} className="p-2.5 bg-slate-50 rounded border flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-mono font-bold text-brand-700">{order.id}</span> - <span className="font-semibold">{order.items?.map(i => i.itemName).join(', ') || order.item}</span>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <button onClick={() => onOpenQuotes(order)} className="text-blue-600 font-bold hover:underline">RFQs & Báo Giá</button>
+                        <button onClick={() => { setEditingOrder(order); setIsOrderModalOpen(true); }} className="text-slate-600 font-semibold hover:underline">Xem / Sửa</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+              <p className="text-[11px] font-bold text-slate-500 uppercase">Tổng Orders</p>
+              <p className="text-2xl font-extrabold text-slate-900 mt-1">{stats.total}</p>
+            </div>
+            <div className="bg-blue-50/70 p-3.5 rounded-xl border border-blue-200 shadow-sm">
+              <p className="text-[11px] font-bold text-blue-800 uppercase">BÁO GIÁ / RFQ 📋</p>
+              <div className="flex items-baseline justify-between mt-1">
+                <span className="text-2xl font-extrabold text-blue-700">{stats.quoteCount}</span>
+                <button onClick={() => { setStageFilter('BÁO GIÁ'); setActiveTab('tracker'); }} className="text-[11px] font-semibold text-blue-600 hover:underline">Lọc</button>
+              </div>
+            </div>
+            <div className="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 shadow-sm">
+              <p className="text-[11px] font-bold text-indigo-800 uppercase">ORDER PO 🛒</p>
+              <div className="flex items-baseline justify-between mt-1">
+                <span className="text-2xl font-extrabold text-indigo-700">{stats.orderCount}</span>
+                <button onClick={() => { setStageFilter('ORDER'); setActiveTab('tracker'); }} className="text-[11px] font-semibold text-indigo-600 hover:underline">Lọc</button>
+              </div>
+            </div>
+            <div className="bg-amber-50/70 p-3.5 rounded-xl border border-amber-200 shadow-sm">
+              <p className="text-[11px] font-bold text-amber-800 uppercase">Pending</p>
+              <div className="flex items-baseline justify-between mt-1">
+                <span className="text-2xl font-extrabold text-amber-700">{stats.pending}</span>
+                <button onClick={() => { setStatusFilter('PENDING'); setActiveTab('tracker'); }} className="text-[11px] font-semibold text-amber-600 hover:underline">Xem</button>
+              </div>
+            </div>
+            <div className="bg-red-50/70 p-3.5 rounded-xl border border-red-200 shadow-sm">
+              <p className="text-[11px] font-bold text-red-800 uppercase">Nguy Cơ 🔴</p>
+              <div className="flex items-baseline justify-between mt-1">
+                <span className="text-2xl font-extrabold text-red-600">{stats.highRisk}</span>
+                <button onClick={() => { setRiskFilter('HIGH'); setActiveTab('tracker'); }} className="text-[11px] font-semibold text-red-600 hover:underline">Xử lý</button>
+              </div>
+            </div>
+            <div className="bg-purple-50/70 p-3.5 rounded-xl border border-purple-200 shadow-sm">
+              <p className="text-[11px] font-bold text-purple-800 uppercase">Đang Chờ ⚫</p>
+              <div className="flex items-baseline justify-between mt-1">
+                <span className="text-2xl font-extrabold text-purple-700">{stats.waiting}</span>
+                <button onClick={() => setActiveTab('followup')} className="text-[11px] font-semibold text-purple-600 hover:underline">Follow</button>
+              </div>
+            </div>
+            <div className="bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 shadow-sm">
+              <p className="text-[11px] font-bold text-emerald-800 uppercase">Hoàn Tất 🟢</p>
+              <p className="text-2xl font-extrabold text-emerald-600 mt-1">{stats.completed}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center space-x-2">
+                  <span className="w-3 h-3 bg-red-500 rounded-full animate-ping"></span>
+                  <h3 className="font-bold text-slate-800 text-sm sm:text-base">Order Cần Xử Lý Gấp (High Risk)</h3>
+                </div>
+                <span className="text-xs text-red-600 font-bold">{highRiskOrders.length} order cần ưu tiên</span>
+              </div>
+              <div className="mt-4 space-y-3">
+                {highRiskOrders.length === 0 ? (
+                  <p className="text-sm text-slate-500 italic py-6 text-center">Không có order nào ở mức báo động đỏ!</p>
+                ) : (
+                  highRiskOrders.map(order => (
+                    <div key={order.id} className="p-3.5 bg-red-50/60 border border-red-100 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <span className="font-mono text-xs font-bold text-red-700">{order.id}</span>
+                          <span className="text-[11px] font-medium bg-red-100 text-red-800 px-2 py-0.5 rounded">{order.ncc}</span>
+                        </div>
+                        <p className="text-xs font-bold text-slate-900 mt-1">
+                          {order.items?.map(i => `${i.itemName} [${i.lineId}]`).join(', ') || order.item}
+                        </p>
+                        <p className="text-xs text-slate-600 mt-0.5"><span className="font-bold text-red-700">Next Action:</span> {order.nextAction}</p>
+                      </div>
+                      <div className="flex items-center space-x-1 whitespace-nowrap">
+                        <button onClick={() => onOpenQuotes(order)} className="bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold px-2.5 py-1.5 rounded">Báo Giá Multi-NCC</button>
+                        <button onClick={() => { setEditingOrder(order); setIsOrderModalOpen(true); }} className="bg-slate-700 text-white hover:bg-slate-800 text-xs font-medium px-2.5 py-1.5 rounded">Sửa</button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center space-x-2">
+                  <i data-lucide="clock" className="w-4 h-4 text-purple-600"></i>
+                  <h3 className="font-bold text-slate-800 text-sm sm:text-base">Đang Chờ Báo Giá / Phản Hồi Từ Các NCC</h3>
+                </div>
+                <span className="text-xs text-purple-700 font-bold">{waitingOrders.length} order</span>
+              </div>
+              <div className="mt-4 space-y-3">
+                {waitingOrders.length === 0 ? (
+                  <p className="text-sm text-slate-500 italic py-6 text-center">Hiện không có order nào đang chờ phản hồi.</p>
+                ) : (
+                  waitingOrders.slice(0, 4).map(order => (
+                    <div key={order.id} className="p-3 bg-purple-50/50 border border-purple-100 rounded-lg flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-mono font-bold text-slate-500">{order.id}</span>
+                        <p className="text-xs font-semibold text-slate-800 mt-0.5">{order.items?.map(i => i.itemName).join(', ') || order.item}</p>
+                        <p className="text-xs text-purple-900 font-medium mt-0.5">Đang chờ: <span className="font-bold text-purple-700">{order.waitingFor}</span></p>
+                      </div>
+                      <div className="flex items-center space-x-1.5">
+                        <button onClick={() => onOpenQuotes(order)} className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-2 py-1 rounded">Báo Giá</button>
+                        <button onClick={() => setZaloModalOrder(order)} className="text-xs bg-purple-600 hover:bg-purple-700 text-white font-medium px-2 py-1 rounded">Hối Zalo</button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function OrderTrackerView({ orders, searchQuery, setSearchQuery, statusFilter, setStatusFilter, riskFilter, setRiskFilter, stageFilter, setStageFilter, onEdit, onDelete, onOpenQuotes, onStatusChange, onStageChange, onZaloMessage }) {
+      const filteredOrders = useMemo(() => {
+        return orders.filter(order => {
+          const matchesSearch = 
+            order.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (order.ncc && order.ncc.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (order.item && order.item.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (order.nextAction && order.nextAction.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (order.items && order.items.some(i => i.itemName.toLowerCase().includes(searchQuery.toLowerCase()) || i.lineId.toLowerCase().includes(searchQuery.toLowerCase())));
+
+          const matchesStatus = statusFilter === 'ALL' || order.finalStatus === statusFilter;
+          const matchesRisk = riskFilter === 'ALL' || order.risk === riskFilter;
+          const matchesStage = stageFilter === 'ALL' || (order.stage || 'BÁO GIÁ') === stageFilter;
+
+          return matchesSearch && matchesStatus && matchesRisk && matchesStage;
+        });
+      }, [orders, searchQuery, statusFilter, riskFilter, stageFilter]);
+
+      return (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="relative flex-1">
+              <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="text"
+                placeholder="Tìm theo Mã Order, lineId, Tên Hàng, NCC, Next Action..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg text-xs font-semibold bg-white">
+                <option value="ALL">Tất cả giai đoạn</option>
+                <option value="BÁO GIÁ">📋 BÁO GIÁ (RFQ)</option>
+                <option value="ORDER">🛒 ORDER (PO)</option>
+              </select>
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white">
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="PENDING">PENDING</option>
+                <option value="COMPLETED">COMPLETED</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 font-semibold uppercase text-[11px]">
+                    <th className="p-3 w-10 text-center">STT</th>
+                    <th className="p-3 w-28">ID Order</th>
+                    <th className="p-3">Giai Đoạn</th>
+                    <th className="p-3">Danh Sách Items (Mỗi Item có lineId riêng)</th>
+                    <th className="p-3">Theo Dõi NCC & Báo Giá</th>
+                    <th className="p-3">Thời Gian Order</th>
+                    <th className="p-3">Next Action</th>
+                    <th className="p-3 text-center">Risk</th>
+                    <th className="p-3 text-center">Trạng Thái</th>
+                    <th className="p-3 text-center">Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filteredOrders.length === 0 ? (
+                    <tr><td colSpan="10" className="text-center py-8 text-slate-500">Không tìm thấy order nào.</td></tr>
+                  ) : (
+                    filteredOrders.map(order => {
+                      const totalQuotesCount = order.items?.reduce((acc, item) => acc + (item.quotes?.length || 0), 0) || 0;
+                      return (
+                        <tr key={order.id} className="hover:bg-slate-50 transition">
+                          <td className="p-3 text-center font-mono text-slate-500">{order.stt}</td>
+                          <td className="p-3 font-mono font-bold text-slate-800">{order.id}</td>
+                          <td className="p-3">
+                            <select value={order.stage || 'BÁO GIÁ'} onChange={(e) => onStageChange(order.id, e.target.value)} className="px-2 py-1 text-[11px] font-bold rounded border bg-blue-50 text-blue-700">
+                              <option value="BÁO GIÁ">📋 BÁO GIÁ</option>
+                              <option value="ORDER">🛒 ORDER</option>
+                            </select>
+                          </td>
+                          <td className="p-3 font-medium">
+                            {order.items && order.items.length > 0 ? (
+                              <div className="space-y-1.5">
+                                {order.items.map((it, idx) => {
+                                  const winnerQuote = it.quotes?.find(q => q.isWinner);
+                                  return (
+                                    <div key={idx} className="bg-slate-100/80 p-1.5 rounded border border-slate-200 text-[11px]">
+                                      <div className="flex items-center space-x-2">
+                                        <span className="font-mono font-bold bg-brand-700 text-white px-1.5 py-0.5 rounded text-[10px]">
+                                          {it.lineId || `LINE-${idx+1}`}
+                                        </span>
+                                        <span className="font-bold text-slate-900">{it.itemName}</span>
+                                        <span className="text-slate-600 font-mono">({it.quantity} {it.unit})</span>
+                                      </div>
+                                      <div className="flex items-center justify-between text-[10px] mt-1 text-slate-600">
+                                        <span>NCC hỏi: <strong className="text-purple-700">{it.targetNccIds?.length || 1} NCC</strong></span>
+                                        <span>Báo giá chốt: <strong className="text-emerald-700">{winnerQuote ? `${winnerQuote.unitPrice}đ` : 'Chưa chốt'}</strong></span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              order.item
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <div className="space-y-1">
+                              <p className="text-slate-800 font-semibold">{order.ncc}</p>
+                              <div className="flex items-center space-x-2">
+                                <button
+                                  onClick={() => onOpenQuotes(order)}
+                                  className="bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-800 px-2 py-1 rounded text-[11px] font-bold flex items-center space-x-1"
+                                >
+                                  <i data-lucide="layers" className="w-3.5 h-3.5"></i>
+                                  <span>Multi-Báo Giá ({totalQuotesCount})</span>
+                                </button>
+                                {order.rfqs && order.rfqs.length > 0 && (
+                                  <span className="text-[10px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-bold">
+                                    {order.rfqs.length} đợt RFQ
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-3 font-mono text-[11px] text-slate-600">{order.orderTime || '---'}</td>
+                          <td className="p-3 font-bold text-slate-900 bg-amber-50/50">{order.nextAction}</td>
+                          <td className="p-3 text-center">
+                            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${order.risk === 'HIGH' ? 'bg-red-100 text-red-700' : order.risk === 'MEDIUM' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                              {order.risk}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center">
+                            <button onClick={() => onStatusChange(order.id, order.finalStatus === 'PENDING' ? 'COMPLETED' : 'PENDING')} className={`px-2 py-1 text-[10px] font-bold rounded ${order.finalStatus === 'COMPLETED' ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}`}>
+                              {order.finalStatus}
+                            </button>
+                          </td>
+                          <td className="p-3 text-center space-x-1 whitespace-nowrap">
+                            <button onClick={() => onOpenQuotes(order)} className="p-1 text-sky-600 hover:bg-sky-50 rounded" title="Báo giá & RFQs"><i data-lucide="calculator" className="w-4 h-4"></i></button>
+                            <button onClick={() => onZaloMessage(order)} className="p-1 text-blue-600 hover:bg-blue-50 rounded" title="Tạo Zalo"><i data-lucide="message-square" className="w-4 h-4"></i></button>
+                            <button onClick={() => onEdit(order)} className="p-1 text-slate-600 hover:bg-slate-100 rounded" title="Sửa"><i data-lucide="edit-3" className="w-4 h-4"></i></button>
+                            <button onClick={() => onDelete(order.id)} className="p-1 text-red-500 hover:bg-red-50 rounded" title="Xóa"><i data-lucide="trash-2" className="w-4 h-4"></i></button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function OrderModal({ order, waitingOptions, nccList, vatTuList, onClose, onSave }) {
+      // Setup initial line items ensuring each has a unique lineId
+      const initialItems = order?.items && order.items.length > 0 
+        ? order.items 
+        : [
+            { 
+              lineId: `LINE-101`, 
+              materialId: 'VT-CUSTOM-1', 
+              itemName: order?.item || 'Vật tư / Thiết bị mới', 
+              spec: '', 
+              unit: 'Cái', 
+              quantity: 1, 
+              targetPrice: '0', 
+              targetNccIds: [], 
+              quotes: [] 
+            }
+          ];
+
+      const [formData, setFormData] = useState({
+        id: order?.id || '',
+        stage: order?.stage || 'BÁO GIÁ',
+        ncc: order?.ncc || 'Đang hỏi nhiều nhà cung cấp',
+        requester: order?.requester || '',
+        orderTime: order?.orderTime || new Date().toLocaleString('vi-VN'),
+        deadline: order?.deadline || `${new Date().toLocaleDateString('vi-VN')} 17:00`,
+        progress: order?.progress || ORDER_PROGRESS_OPTIONS[1],
+        waitingFor: order?.waitingFor || waitingOptions[1] || 'Chờ NCC Báo Giá Mới',
+        nextAction: order?.nextAction || 'Gửi RFQ & hối báo giá từ các NCC',
+        risk: order?.risk || 'MEDIUM',
+        finalStatus: order?.finalStatus || 'PENDING',
+        notes: order?.notes || '',
+        history: order?.history || [],
+        rfqs: order?.rfqs || []
+      });
+
+      const [selectedItems, setSelectedItems] = useState(initialItems);
+      const [materialSearchQuery, setMaterialSearchQuery] = useState('');
+
+      const filteredVatTuList = useMemo(() => {
+        if (!materialSearchQuery) return vatTuList;
+        return vatTuList.filter(v => 
+          v.itemName.toLowerCase().includes(materialSearchQuery.toLowerCase()) ||
+          v.id.toLowerCase().includes(materialSearchQuery.toLowerCase())
+        );
+      }, [vatTuList, materialSearchQuery]);
+
+      const handleAddItemFromCatalog = (vatTu) => {
+        const nextIdNum = selectedItems.length + 101;
+        const newTrackId = `LINE-${nextIdNum}`;
+        
+        setSelectedItems([
+          ...selectedItems,
+          {
+            lineId: newTrackId,
+            materialId: vatTu.id,
+            itemName: vatTu.itemName,
+            spec: vatTu.spec || '',
+            unit: vatTu.unit || 'Cái',
+            quantity: 1,
+            targetPrice: vatTu.refPrice || '0',
+            targetNccIds: vatTu.ncc ? [vatTu.ncc] : [],
+            quotes: []
+          }
+        ]);
+      };
+
+      const handleAddEmptyCustomItem = () => {
+        const nextIdNum = selectedItems.length + 101;
+        const newTrackId = `LINE-${nextIdNum}`;
+        setSelectedItems([
+          ...selectedItems,
+          {
+            lineId: newTrackId,
+            materialId: `VT-CUSTOM-${nextIdNum}`,
+            itemName: '',
+            spec: '',
+            unit: 'Cái',
+            quantity: 1,
+            targetPrice: '0',
+            targetNccIds: [],
+            quotes: []
+          }
+        ]);
+      };
+
+      const handleRemoveItem = (lineId) => {
+        setSelectedItems(selectedItems.filter(i => i.lineId !== lineId));
+      };
+
+      const handleItemChange = (lineId, field, value) => {
+        setSelectedItems(selectedItems.map(item => {
+          if (item.lineId === lineId) {
+            return { ...item, [field]: value };
+          }
+          return item;
+        }));
+      };
+
+      const handleToggleNccForItem = (lineId, nccId) => {
+        setSelectedItems(selectedItems.map(item => {
+          if (item.lineId === lineId) {
+            const currentNccIds = item.targetNccIds || [];
+            const exists = currentNccIds.includes(nccId);
+            const newNccIds = exists 
+              ? currentNccIds.filter(id => id !== nccId)
+              : [...currentNccIds, nccId];
+            return { ...item, targetNccIds: newNccIds };
+          }
+          return item;
+        }));
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (selectedItems.length === 0) {
+          alert('Vui lòng thêm ít nhất một mặt hàng (Item)!');
+          return;
+        }
+
+        const mainItemStr = selectedItems.map(i => `${i.itemName || 'Mặt hàng'} [${i.lineId}] (${i.quantity} ${i.unit})`).join(', ');
+
+        const finalPayload = {
+          ...formData,
+          items: selectedItems,
+          item: mainItemStr
+        };
+
+        onSave(finalPayload);
+      };
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 max-h-[92vh] overflow-y-auto custom-scrollbar">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">{order ? 'Sửa Order / RFQ Báo Giá' : 'Tạo Order Mới / Quản Lý RFQ Nhiều NCC'}</h3>
+                <p className="text-xs text-slate-500">Mỗi Item có lineId riêng & quản lý danh sách nhiều NCC cần hỏi báo giá.</p>
+              </div>
+              <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Giai Đoạn Order *</label>
+                  <select value={formData.stage} onChange={(e) => setFormData({...formData, stage: e.target.value})} className="w-full p-2 border rounded bg-white font-semibold">
+                    <option value="BÁO GIÁ">📋 BÁO GIÁ (Đang hỏi & so sánh nhiều NCC)</option>
+                    <option value="ORDER">🛒 ORDER (Đã chốt chọn NCC & lập PO)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Mô Tả Tổng Quan NCC</label>
+                  <input type="text" value={formData.ncc} onChange={(e) => setFormData({...formData, ncc: e.target.value})} placeholder="VD: Hỏi 3 NCC Hải Hà, Nam Long, Tân Phát" className="w-full p-2 border rounded bg-white" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Người Yêu Cầu</label>
+                  <input type="text" placeholder="VD: Chị Mai - Purchasing" value={formData.requester} onChange={(e) => setFormData({...formData, requester: e.target.value})} className="w-full p-2 border rounded" />
+                </div>
+              </div>
+
+              {/* KHU VỰC THÊM MẶT HÀNG TỪ DANH MỤC KHÁO SÁT */}
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="font-bold text-brand-800 flex items-center space-x-1.5 text-sm">
+                    <i data-lucide="package-plus" className="w-4 h-4"></i>
+                    <span>Danh Sách Items Đơn Hàng (Mỗi Item gắn LineID độc lập)</span>
+                  </label>
+                  <div className="flex items-center space-x-2">
+                    <button type="button" onClick={handleAddEmptyCustomItem} className="bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-[11px] px-2.5 py-1 rounded flex items-center space-x-1">
+                      <i data-lucide="plus" className="w-3.5 h-3.5"></i>
+                      <span>+ Tạo Line Thủ Công</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Dropdown search catalogue */}
+                <div className="relative">
+                  <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                  <input
+                    type="text"
+                    placeholder="Tìm nhanh từ Danh mục Vật tư để thêm vào Order..."
+                    value={materialSearchQuery}
+                    onChange={(e) => setMaterialSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
+                  />
+                </div>
+
+                {materialSearchQuery && (
+                  <div className="max-h-32 overflow-y-auto custom-scrollbar border border-slate-200 rounded-lg bg-white divide-y divide-slate-100">
+                    {filteredVatTuList.map(v => (
+                      <div key={v.id} className="p-2 flex items-center justify-between hover:bg-slate-50 text-xs">
+                        <div>
+                          <span className="font-mono font-bold text-brand-700">[{v.id}]</span> <span className="font-semibold">{v.itemName}</span>
+                          <span className="text-slate-500 ml-1">({v.unit} - Giá ref: {v.refPrice}đ)</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { handleAddItemFromCatalog(v); setMaterialSearchQuery(''); }}
+                          className="bg-brand-600 text-white hover:bg-brand-500 px-2.5 py-1 rounded text-[11px] font-bold"
+                        >
+                          + Thêm vào Order
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Danh sách Line Items */}
+                <div className="space-y-3 mt-2">
+                  {selectedItems.map((item, index) => (
+                    <div key={item.lineId} className="bg-white p-3 rounded-xl border border-slate-300 space-y-2 shadow-sm">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2">
+                        <div className="flex items-center space-x-2">
+                          <span className="bg-brand-700 text-white font-mono font-bold px-2 py-0.5 rounded text-xs shadow-sm">
+                            LineId: {item.lineId}
+                          </span>
+                          <input
+                            type="text"
+                            value={item.itemName}
+                            onChange={(e) => handleItemChange(item.lineId, 'itemName', e.target.value)}
+                            placeholder="Tên mặt hàng..."
+                            className="font-bold text-slate-900 border-b border-dashed border-slate-300 focus:outline-none focus:border-brand-500 text-xs sm:w-64"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.lineId)}
+                          className="text-red-500 hover:text-red-700 text-xs font-semibold flex items-center space-x-1"
+                        >
+                          <i data-lucide="trash-2" className="w-3.5 h-3.5"></i>
+                          <span>Xóa Line</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <div>
+                          <label className="block text-[10px] text-slate-500 font-bold">Quy cách / Spec</label>
+                          <input
+                            type="text"
+                            value={item.spec}
+                            onChange={(e) => handleItemChange(item.lineId, 'spec', e.target.value)}
+                            placeholder="Thông số..."
+                            className="w-full p-1.5 border rounded text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-slate-500 font-bold">Số lượng & ĐVT</label>
+                          <div className="flex space-x-1">
+                            <input
+                              type="number"
+                              min="1"
+                              value={item.quantity}
+                              onChange={(e) => handleItemChange(item.lineId, 'quantity', e.target.value)}
+                              className="w-16 p-1.5 border rounded text-xs text-center font-bold"
+                            />
+                            <input
+                              type="text"
+                              value={item.unit}
+                              onChange={(e) => handleItemChange(item.lineId, 'unit', e.target.value)}
+                              placeholder="ĐVT"
+                              className="w-full p-1.5 border rounded text-xs text-center"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-emerald-700 font-bold">Giá Mục Tiêu / Ref (VNĐ)</label>
+                          <input
+                            type="text"
+                            value={item.targetPrice}
+                            onChange={(e) => handleItemChange(item.lineId, 'targetPrice', e.target.value)}
+                            className="w-full p-1.5 border rounded text-xs font-mono font-bold text-emerald-800 bg-emerald-50/40"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-purple-700 font-bold">NCC Cần Hỏi (Nhiều NCC)</label>
+                          <div className="flex flex-wrap gap-1 mt-1 max-h-16 overflow-y-auto">
+                            {nccList.map(n => {
+                              const isChecked = (item.targetNccIds || []).includes(n.id) || (item.targetNccIds || []).includes(n.nccName);
+                              return (
+                                <button
+                                  type="button"
+                                  key={n.id}
+                                  onClick={() => handleToggleNccForItem(item.lineId, n.id)}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                    isChecked 
+                                      ? 'bg-purple-600 text-white border-purple-600 font-bold' 
+                                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                                  }`}
+                                >
+                                  {n.nccName.length > 15 ? n.nccName.substring(0, 15) + '...' : n.nccName}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Thời Gian Order</label>
+                  <input type="text" value={formData.orderTime} onChange={(e) => setFormData({...formData, orderTime: e.target.value})} className="w-full p-2 border rounded font-mono bg-slate-50" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Hạn Phản Hồi (Deadline)</label>
+                  <input type="text" value={formData.deadline} onChange={(e) => setFormData({...formData, deadline: e.target.value})} className="w-full p-2 border rounded font-mono bg-slate-50" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Đang Chờ Ai Phản Hỏi?</label>
+                  <select value={formData.waitingFor} onChange={(e) => setFormData({...formData, waitingFor: e.target.value})} className="w-full p-2 border rounded bg-white">
+                    {waitingOptions.map((opt, idx) => <option key={idx} value={opt}>{opt}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Mức Độ Rủi Ro (Risk)</label>
+                  <select value={formData.risk} onChange={(e) => setFormData({...formData, risk: e.target.value})} className="w-full p-2 border rounded bg-white font-bold">
+                    <option value="HIGH">🔴 HIGH RISK (Hàng gấp / Nguy cơ trễ)</option>
+                    <option value="MEDIUM">🟠 MEDIUM RISK (Tiến độ bình thường)</option>
+                    <option value="LOW">🟢 LOW RISK (Đã an toàn)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Tiến Độ Hiện Tại</label>
+                <input 
+                  type="text" 
+                  value={formData.progress} 
+                  onChange={(e) => setFormData({...formData, progress: e.target.value})} 
+                  className="w-full p-2 border rounded" 
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-red-700 mb-1">Next Action (Việc Cần Làm Gấp) *</label>
+                <input 
+                  type="text" 
+                  required 
+                  value={formData.nextAction} 
+                  onChange={(e) => setFormData({...formData, nextAction: e.target.value})} 
+                  className="w-full p-2 border rounded bg-amber-50 font-bold" 
+                />
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-3 border-t">
+                <button type="button" onClick={onClose} className="px-4 py-2 border rounded font-semibold text-slate-700">Hủy bỏ</button>
+                <button type="submit" className="px-5 py-2 bg-brand-600 text-white rounded font-bold hover:bg-brand-500">Lưu Order & Line Items</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    function MultiQuoteModal({ order, nccList, onClose, onUpdateOrder }) {
+      const [activeSubTab, setActiveSubTab] = useState('quotes'); // 'quotes' or 'rfqs'
+      const [selectedLineId, setSelectedLineId] = useState(order.items?.[0]?.lineId || '');
+      
+      // New Quote Form State
+      const [newQuote, setNewQuote] = useState({
+        lineId: selectedLineId,
+        nccId: nccList[0]?.id || '',
+        rfqRound: order.rfqs?.[0]?.roundName || 'RFQ Đợt 1',
+        unitPrice: '',
+        leadTime: '1-3 ngày',
+        warranty: '12 tháng',
+        notes: ''
+      });
+
+      // New RFQ Round Form State
+      const [newRfq, setNewRfq] = useState({
+        roundName: `RFQ Đợt ${ (order.rfqs?.length || 0) + 1 }`,
+        sentDate: new Date().toLocaleString('vi-VN'),
+        deadline: `${new Date().toLocaleDateString('vi-VN')} 17:00`,
+        notes: 'Yêu cầu báo giá qua Zalo/Email',
+        selectedNccIds: nccList.slice(0, 3).map(n => n.id)
+      });
+
+      useEffect(() => {
+        if (!selectedLineId && order.items?.length > 0) {
+          setSelectedLineId(order.items[0].lineId);
+        }
+      }, [order]);
+
+      const activeItem = useMemo(() => {
+        return order.items?.find(i => i.lineId === selectedLineId) || order.items?.[0];
+      }, [order, selectedLineId]);
+
+      const handleAddQuote = (e) => {
+        e.preventDefault();
+        if (!newQuote.unitPrice) {
+          alert('Vui lòng nhập đơn giá!');
+          return;
+        }
+
+        const selectedNccObj = nccList.find(n => n.id === newQuote.nccId);
+        const quoteObj = {
+          quoteId: `Q-${Date.now().toString().slice(-4)}`,
+          rfqId: newQuote.rfqRound,
+          nccId: newQuote.nccId,
+          nccName: selectedNccObj ? selectedNccObj.nccName : newQuote.nccId,
+          unitPrice: newQuote.unitPrice,
+          leadTime: newQuote.leadTime,
+          warranty: newQuote.warranty,
+          notes: newQuote.notes,
+          quoteDate: new Date().toLocaleString('vi-VN'),
+          isWinner: false
+        };
+
+        const updatedItems = order.items.map(item => {
+          if (item.lineId === (selectedLineId || activeItem?.lineId)) {
+            const currentQuotes = item.quotes || [];
+            return {
+              ...item,
+              quotes: [...currentQuotes, quoteObj]
+            };
+          }
+          return item;
+        });
+
+        onUpdateOrder({
+          ...order,
+          items: updatedItems
+        });
+
+        setNewQuote({
+          ...newQuote,
+          unitPrice: '',
+          notes: ''
+        });
+      };
+
+      const handleSetWinningQuote = (lineId, quoteId) => {
+        const updatedItems = order.items.map(item => {
+          if (item.lineId === lineId) {
+            const updatedQuotes = (item.quotes || []).map(q => ({
+              ...q,
+              isWinner: q.quoteId === quoteId
+            }));
+            return {
+              ...item,
+              quotes: updatedQuotes
+            };
+          }
+          return item;
+        });
+
+        onUpdateOrder({
+          ...order,
+          items: updatedItems
+        });
+      };
+
+      const handleDeleteQuote = (lineId, quoteId) => {
+        const updatedItems = order.items.map(item => {
+          if (item.lineId === lineId) {
+            return {
+              ...item,
+              quotes: (item.quotes || []).filter(q => q.quoteId !== quoteId)
+            };
+          }
+          return item;
+        });
+
+        onUpdateOrder({
+          ...order,
+          items: updatedItems
+        });
+      };
+
+      const handleCreateRfqRound = (e) => {
+        e.preventDefault();
+        const targetNccs = newRfq.selectedNccIds.map(id => {
+          const nccObj = nccList.find(n => n.id === id);
+          return {
+            nccId: id,
+            nccName: nccObj ? nccObj.nccName : id,
+            status: 'WAITING',
+            note: 'Vừa gửi RFQ'
+          };
+        });
+
+        const rfqObj = {
+          rfqId: `RFQ-${Date.now().toString().slice(-4)}`,
+          roundName: newRfq.roundName,
+          sentDate: newRfq.sentDate,
+          deadline: newRfq.deadline,
+          notes: newRfq.notes,
+          targetNccs: targetNccs
+        };
+
+        onUpdateOrder({
+          ...order,
+          rfqs: [...(order.rfqs || []), rfqObj]
+        });
+
+        setNewRfq({
+          roundName: `RFQ Đợt ${ (order.rfqs?.length || 0) + 2 }`,
+          sentDate: new Date().toLocaleString('vi-VN'),
+          deadline: `${new Date().toLocaleDateString('vi-VN')} 17:00`,
+          notes: 'Khảo sát giá bổ sung',
+          selectedNccIds: []
+        });
+      };
+
+      const handleUpdateRfqNccStatus = (rfqId, nccId, newStatus) => {
+        const updatedRfqs = (order.rfqs || []).map(rfq => {
+          if (rfq.rfqId === rfqId) {
+            const updatedTargets = rfq.targetNccs.map(t => {
+              if (t.nccId === nccId) {
+                return { ...t, status: newStatus };
+              }
+              return t;
+            });
+            return { ...rfq, targetNccs: updatedTargets };
+          }
+          return rfq;
+        });
+
+        onUpdateOrder({
+          ...order,
+          rfqs: updatedRfqs
+        });
+      };
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full p-6 space-y-4 max-h-[92vh] overflow-y-auto custom-scrollbar">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span className="font-mono text-xs font-bold bg-slate-900 text-white px-2 py-0.5 rounded">{order.id}</span>
+                  <h3 className="font-bold text-slate-900 text-base">Quản Lý Multi-Báo Giá & Theo Dõi RFQ</h3>
+                </div>
+                <p className="text-xs text-slate-500">So sánh nhiều báo giá cho cùng một Item và theo dõi NCC đã hỏi / đang chờ.</p>
+              </div>
+              <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+
+            {/* Sub Tabs */}
+            <div className="flex border-b text-xs font-bold">
+              <button
+                onClick={() => setActiveSubTab('quotes')}
+                className={`py-2 px-4 border-b-2 ${activeSubTab === 'quotes' ? 'border-brand-600 text-brand-700 font-extrabold' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+              >
+                📊 Báo Giá Theo Item (lineId)
+              </button>
+              <button
+                onClick={() => setActiveSubTab('rfqs')}
+                className={`py-2 px-4 border-b-2 ${activeSubTab === 'rfqs' ? 'border-purple-600 text-purple-700 font-extrabold' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+              >
+                📨 Theo Dõi Các Đợt RFQ ({order.rfqs?.length || 0})
+              </button>
+            </div>
+
+            {/* SUB TAB 1: QUOTES BY LINE ID */}
+            {activeSubTab === 'quotes' && (
+              <div className="space-y-4">
+                {/* Select Item Selector */}
+                <div className="flex items-center space-x-2 overflow-x-auto pb-2 custom-scrollbar">
+                  <span className="text-xs font-bold text-slate-600 uppercase whitespace-nowrap">Chọn Item:</span>
+                  {order.items?.map(it => (
+                    <button
+                      key={it.lineId}
+                      onClick={() => setSelectedLineId(it.lineId)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center space-x-1.5 ${
+                        (selectedLineId || order.items[0]?.lineId) === it.lineId
+                          ? 'bg-brand-600 text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span className="font-mono text-[10px] bg-black/20 px-1 rounded">{it.lineId}</span>
+                      <span>{it.itemName}</span>
+                      <span className="text-[10px] opacity-80">({it.quotes?.length || 0} báo giá)</span>
+                    </button>
+                  ))}
+                </div>
+
+                {activeItem && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    {/* Left Column: Line Details & New Quote Form */}
+                    <div className="space-y-4">
+                      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-2">
+                        <div className="flex justify-between items-center">
+                          <span className="font-mono font-bold text-brand-700 text-xs bg-brand-100 px-2 py-0.5 rounded">
+                            {activeItem.lineId}
+                          </span>
+                          <span className="font-bold text-emerald-800">Target: {activeItem.targetPrice} VNĐ</span>
+                        </div>
+                        <h4 className="font-extrabold text-slate-900 text-sm">{activeItem.itemName}</h4>
+                        <p className="text-slate-600">Quy cách: {activeItem.spec || 'Mặc định'}</p>
+                        <p className="text-slate-600 font-bold">Số lượng: {activeItem.quantity} {activeItem.unit}</p>
+                      </div>
+
+                      {/* Add Quote Form */}
+                      <form onSubmit={handleAddQuote} className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm space-y-3 text-xs">
+                        <h4 className="font-bold text-slate-900 flex items-center space-x-1.5 text-xs uppercase">
+                          <i data-lucide="plus-circle" className="w-4 h-4 text-brand-600"></i>
+                          <span>Nhập Báo Giá Mới Cho Line [ {activeItem.lineId} ]</span>
+                        </h4>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Nhà Cung Cấp *</label>
+                          <select 
+                            value={newQuote.nccId} 
+                            onChange={(e) => setNewQuote({...newQuote, nccId: e.target.value})} 
+                            className="w-full p-2 border rounded bg-white font-medium"
+                          >
+                            {nccList.map(n => <option key={n.id} value={n.id}>{n.nccName}</option>)}
+                          </select>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block font-bold text-slate-700 mb-1">Đơn Giá (VNĐ) *</label>
+                            <input 
+                              type="text" 
+                              required
+                              placeholder="VD: 18,500,000" 
+                              value={newQuote.unitPrice} 
+                              onChange={(e) => setNewQuote({...newQuote, unitPrice: e.target.value})} 
+                              className="w-full p-2 border rounded font-mono font-bold text-emerald-700" 
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-bold text-slate-700 mb-1">Lead Time</label>
+                            <input 
+                              type="text" 
+                              placeholder="VD: 1-2 ngày" 
+                              value={newQuote.leadTime} 
+                              onChange={(e) => setNewQuote({...newQuote, leadTime: e.target.value})} 
+                              className="w-full p-2 border rounded" 
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Bảo Hành / Cam Kết</label>
+                          <input 
+                            type="text" 
+                            placeholder="VD: 12 tháng" 
+                            value={newQuote.warranty} 
+                            onChange={(e) => setNewQuote({...newQuote, warranty: e.target.value})} 
+                            className="w-full p-2 border rounded" 
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Ghi Chú Điều Khoản</label>
+                          <textarea 
+                            rows="2" 
+                            placeholder="Gồm VAT, vận chuyển..." 
+                            value={newQuote.notes} 
+                            onChange={(e) => setNewQuote({...newQuote, notes: e.target.value})} 
+                            className="w-full p-2 border rounded"
+                          ></textarea>
+                        </div>
+
+                        <button type="submit" className="w-full py-2 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-lg transition">
+                          + Thêm Báo Giá Này
+                        </button>
+                      </form>
+                    </div>
+
+                    {/* Right Column: Quotes Comparison Table */}
+                    <div className="lg:col-span-2 space-y-4">
+                      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="p-3 bg-slate-100 border-b flex items-center justify-between">
+                          <h4 className="font-bold text-slate-800 text-xs uppercase">
+                            Bảng So Sánh Báo Giá Cho Line: <span className="font-mono text-brand-700">{activeItem.lineId}</span>
+                          </h4>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            {activeItem.quotes?.length || 0} Báo Giá Đã Nhận
+                          </span>
+                        </div>
+
+                        <div className="overflow-x-auto custom-scrollbar">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-slate-50 text-slate-600 border-b font-semibold text-[11px]">
+                                <th className="p-2.5">NCC Báo Giá</th>
+                                <th className="p-2.5">Đơn Giá</th>
+                                <th className="p-2.5">Lead Time</th>
+                                <th className="p-2.5">Bảo Hành / Điều Khoản</th>
+                                <th className="p-2.5 text-center">Trạng Thái Chốt</th>
+                                <th className="p-2.5 text-center">Thao Tác</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {(!activeItem.quotes || activeItem.quotes.length === 0) ? (
+                                <tr>
+                                  <td colSpan="6" className="text-center py-8 text-slate-400 italic">
+                                    Chưa có báo giá nào được nhập cho item này.
+                                  </td>
+                                </tr>
+                              ) : (
+                                activeItem.quotes.map(q => (
+                                  <tr key={q.quoteId} className={`hover:bg-slate-50 transition ${q.isWinner ? 'bg-emerald-50/60' : ''}`}>
+                                    <td className="p-2.5">
+                                      <p className="font-bold text-slate-900">{q.nccName}</p>
+                                      <span className="text-[10px] text-slate-400 font-mono">{q.quoteDate}</span>
+                                    </td>
+                                    <td className="p-2.5 font-mono font-extrabold text-emerald-700 text-sm">
+                                      {q.unitPrice} đ
+                                    </td>
+                                    <td className="p-2.5 text-slate-700">{q.leadTime}</td>
+                                    <td className="p-2.5 text-slate-600">
+                                      <p className="font-medium text-slate-800">{q.warranty}</p>
+                                      <p className="text-[10px] text-slate-500 italic">{q.notes}</p>
+                                    </td>
+                                    <td className="p-2.5 text-center">
+                                      {q.isWinner ? (
+                                        <span className="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-1 rounded shadow-sm inline-flex items-center space-x-1">
+                                          <i data-lucide="check-circle-2" className="w-3.5 h-3.5"></i>
+                                          <span>ĐÃ CHỐT CHỌN</span>
+                                        </span>
+                                      ) : (
+                                        <button
+                                          onClick={() => handleSetWinningQuote(activeItem.lineId, q.quoteId)}
+                                          className="bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 text-[10px] font-bold px-2 py-1 rounded border border-slate-300"
+                                        >
+                                          Chọn NCC Này
+                                        </button>
+                                      )}
+                                    </td>
+                                    <td className="p-2.5 text-center">
+                                      <button
+                                        onClick={() => handleDeleteQuote(activeItem.lineId, q.quoteId)}
+                                        className="text-red-500 hover:text-red-700 p-1"
+                                        title="Xóa báo giá"
+                                      >
+                                        <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* SUB TAB 2: RFQ ROUNDS & INQUIRED NCC TRACKER */}
+            {activeSubTab === 'rfqs' && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+                {/* Left: Create RFQ Round */}
+                <form onSubmit={handleCreateRfqRound} className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm space-y-3">
+                  <h4 className="font-bold text-purple-900 flex items-center space-x-1.5 uppercase text-xs">
+                    <i data-lucide="send" className="w-4 h-4 text-purple-600"></i>
+                    <span>Tạo Đợt Hỏi Giá Mới (RFQ Round)</span>
+                  </h4>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Tên Đợt RFQ *</label>
+                    <input 
+                      type="text" 
+                      required 
+                      value={newRfq.roundName} 
+                      onChange={(e) => setNewRfq({...newRfq, roundName: e.target.value})} 
+                      className="w-full p-2 border rounded font-semibold" 
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Ngày Gửi RFQ</label>
+                      <input 
+                        type="text" 
+                        value={newRfq.sentDate} 
+                        onChange={(e) => setNewRfq({...newRfq, sentDate: e.target.value})} 
+                        className="w-full p-2 border rounded font-mono text-[11px]" 
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Hạn Phản Hồi</label>
+                      <input 
+                        type="text" 
+                        value={newRfq.deadline} 
+                        onChange={(e) => setNewRfq({...newRfq, deadline: e.target.value})} 
+                        className="w-full p-2 border rounded font-mono text-[11px]" 
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Chọn Các NCC Cần Hỏi Báo Giá *</label>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto p-2 border rounded bg-slate-50">
+                      {nccList.map(n => {
+                        const isChecked = newRfq.selectedNccIds.includes(n.id);
+                        return (
+                          <label key={n.id} className="flex items-center space-x-2 cursor-pointer font-medium">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                const nextIds = e.target.checked 
+                                  ? [...newRfq.selectedNccIds, n.id]
+                                  : newRfq.selectedNccIds.filter(id => id !== n.id);
+                                setNewRfq({...newRfq, selectedNccIds: nextIds});
+                              }}
+                            />
+                            <span>{n.nccName}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Ghi Chú Đợt RFQ</label>
+                    <textarea 
+                      rows="2" 
+                      value={newRfq.notes} 
+                      onChange={(e) => setNewRfq({...newRfq, notes: e.target.value})} 
+                      className="w-full p-2 border rounded"
+                    ></textarea>
+                  </div>
+
+                  <button type="submit" className="w-full py-2 bg-purple-700 hover:bg-purple-600 text-white font-bold rounded-lg transition">
+                    + Phát Hành Đợt RFQ Mới
+                  </button>
+                </form>
+
+                {/* Right: List of RFQ Rounds & Supplier Statuses */}
+                <div className="lg:col-span-2 space-y-4">
+                  {(!order.rfqs || order.rfqs.length === 0) ? (
+                    <div className="bg-white p-8 rounded-xl border border-slate-200 text-center text-slate-400 italic">
+                      Chưa ghi nhận đợt RFQ nào cho order này.
+                    </div>
+                  ) : (
+                    order.rfqs.map(rfq => (
+                      <div key={rfq.rfqId} className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden space-y-3 p-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b pb-2 gap-1">
+                          <div>
+                            <span className="font-mono font-bold bg-purple-100 text-purple-900 px-2 py-0.5 rounded text-[11px]">
+                              {rfq.rfqId}
+                            </span>
+                            <h4 className="font-bold text-slate-900 text-sm mt-0.5">{rfq.roundName}</h4>
+                          </div>
+                          <div className="text-right text-[11px] text-slate-500 font-mono">
+                            <p>Gửi: {rfq.sentDate}</p>
+                            <p className="text-purple-700 font-bold">Hạn: {rfq.deadline}</p>
+                          </div>
+                        </div>
+
+                        {/* Supplier Status Grid */}
+                        <div className="space-y-2">
+                          <p className="font-bold text-slate-700 text-[11px] uppercase">
+                            Theo Dõi Trạng Thái NCC Đã Hỏi / Đang Chờ Phản Hồi:
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {rfq.targetNccs?.map(target => (
+                              <div key={target.nccId} className="p-2.5 rounded-lg border bg-slate-50 flex items-center justify-between">
+                                <div>
+                                  <p className="font-bold text-slate-900">{target.nccName}</p>
+                                  <p className="text-[10px] text-slate-500 italic">{target.note}</p>
+                                </div>
+                                <div>
+                                  <select
+                                    value={target.status}
+                                    onChange={(e) => handleUpdateRfqNccStatus(rfq.rfqId, target.nccId, e.target.value)}
+                                    className={`px-2 py-1 rounded text-[10px] font-extrabold border ${
+                                      target.status === 'QUOTED' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
+                                      target.status === 'WAITING' ? 'bg-amber-100 text-amber-800 border-amber-300' :
+                                      'bg-red-100 text-red-800 border-red-300'
+                                    }`}
+                                  >
+                                    <option value="WAITING">🟡 ĐANG CHỜ PHẢN HỒI</option>
+                                    <option value="QUOTED">🟢 ĐÃ BÁO GIÁ</option>
+                                    <option value="DECLINED">🔴 TỪ CHỐI BÁO GIÁ</option>
+                                  </select>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function MasterNccView({ nccList, onAdd, onEdit, onDelete }) {
+      const [search, setSearch] = useState('');
+      const filtered = useMemo(() => {
+        return nccList.filter(n => 
+          n.nccName.toLowerCase().includes(search.toLowerCase()) ||
+          n.contactName.toLowerCase().includes(search.toLowerCase()) ||
+          n.phone.toLowerCase().includes(search.toLowerCase()) ||
+          n.mail.toLowerCase().includes(search.toLowerCase())
+        );
+      }, [nccList, search]);
+
+      return (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-3">
+            <h3 className="font-bold text-slate-900 text-sm">Danh Sách Nhà Cung Cấp (Master NCC)</h3>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input
+                  type="text"
+                  placeholder="Tìm kiếm NCC..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+              <button onClick={onAdd} className="bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs px-3.5 py-2 rounded-lg whitespace-nowrap">+ Thêm NCC Mới</button>
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-100 text-slate-700 border-b font-semibold text-[11px]">
+                  <th className="p-3">Mã NCC</th>
+                  <th className="p-3">Tên Nhà Cung Cấp</th>
+                  <th className="p-3">Người Liên Hệ</th>
+                  <th className="p-3">Số Điện Thoại</th>
+                  <th className="p-3">Mail</th>
+                  <th className="p-3">Ghi Chú NCC</th>
+                  <th className="p-3 text-center">Thao Tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {filtered.length === 0 ? (
+                  <tr><td colSpan="7" className="text-center py-6 text-slate-500">Không tìm thấy nhà cung cấp nào.</td></tr>
+                ) : (
+                  filtered.map(ncc => (
+                    <tr key={ncc.id} className="hover:bg-slate-50">
+                      <td className="p-3 font-mono font-bold text-slate-500">{ncc.id}</td>
+                      <td className="p-3 font-bold text-slate-900">{ncc.nccName}</td>
+                      <td className="p-3 font-semibold text-brand-700">{ncc.title} {ncc.contactName}</td>
+                      <td className="p-3 font-mono">{ncc.phone}</td>
+                      <td className="p-3 text-blue-600">{ncc.mail}</td>
+                      <td className="p-3 text-slate-600 italic">{ncc.notes}</td>
+                      <td className="p-3 text-center space-x-1">
+                        <button onClick={() => onEdit(ncc)} className="p-1 text-slate-600"><i data-lucide="edit-3" className="w-4 h-4"></i></button>
+                        <button onClick={() => onDelete(ncc.id)} className="p-1 text-red-500"><i data-lucide="trash-2" className="w-4 h-4"></i></button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    function MaterialUnifiedView({ data, onAdd, onEdit, onDelete }) {
+      const [search, setSearch] = useState('');
+      const filtered = useMemo(() => {
+        return data.filter(item => 
+          item.id.toLowerCase().includes(search.toLowerCase()) ||
+          item.itemName.toLowerCase().includes(search.toLowerCase()) ||
+          item.spec.toLowerCase().includes(search.toLowerCase()) ||
+          (item.ncc && item.ncc.toLowerCase().includes(search.toLowerCase()))
+        );
+      }, [data, search]);
+
+      return (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-3">
+            <h3 className="font-bold text-slate-900 text-sm">📦 Danh Mục Vật Tư Tổng Hợp</h3>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input
+                  type="text"
+                  placeholder="Tìm kiếm vật tư..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+              <button onClick={onAdd} className="bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs px-3.5 py-2 rounded-lg flex items-center space-x-1.5 whitespace-nowrap">
+                <i data-lucide="plus-circle" className="w-4 h-4"></i>
+                <span>+ Thêm Mã Hàng</span>
+              </button>
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 border-b font-semibold text-[11px]">
+                    <th className="p-3 w-12 text-center">STT</th>
+                    <th className="p-3">Mã hàng</th>
+                    <th className="p-3">Tên Hàng (ITEM)</th>
+                    <th className="p-3">Quy Cách / Spec</th>
+                    <th className="p-3">Đơn Vị Tính</th>
+                    <th className="p-3 text-right">Đơn Giá Tham Khảo (VNĐ)</th>
+                    <th className="p-3">NCC Mặc Định</th>
+                    <th className="p-3">Ghi Chú</th>
+                    <th className="p-3 text-center">Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filtered.length === 0 ? (
+                    <tr><td colSpan="9" className="text-center py-8 text-slate-500">Không tìm thấy mã vật tư nào.</td></tr>
+                  ) : (
+                    filtered.map((item, index) => (
+                      <tr key={item.id} className="hover:bg-slate-50">
+                        <td className="p-3 text-center font-mono text-slate-500">{index + 1}</td>
+                        <td className="p-3 font-mono font-bold text-brand-700">{item.id}</td>
+                        <td className="p-3 font-bold text-slate-900">{item.itemName}</td>
+                        <td className="p-3 text-slate-600">{item.spec}</td>
+                        <td className="p-3 font-semibold text-brand-700">{item.unit}</td>
+                        <td className="p-3 text-right font-mono font-bold text-emerald-700">{item.refPrice}</td>
+                        <td className="p-3 font-medium text-slate-800">{item.ncc}</td>
+                        <td className="p-3 text-slate-500 italic">{item.notes}</td>
+                        <td className="p-3 text-center space-x-1 whitespace-nowrap">
+                          <button onClick={() => onEdit(item)} className="p-1 text-slate-600 hover:bg-slate-100 rounded" title="Sửa"><i data-lucide="edit-3" className="w-4 h-4"></i></button>
+                          <button onClick={() => onDelete(item.id)} className="p-1 text-red-500 hover:bg-red-50 rounded" title="Xóa"><i data-lucide="trash-2" className="w-4 h-4"></i></button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function MasterNotesView({ notes, onAdd, onEdit, onDelete }) {
+      const [search, setSearch] = useState('');
+      const filtered = useMemo(() => {
+        return notes.filter(n => 
+          n.title.toLowerCase().includes(search.toLowerCase()) ||
+          n.content.toLowerCase().includes(search.toLowerCase()) ||
+          n.category.toLowerCase().includes(search.toLowerCase())
+        );
+      }, [notes, search]);
+
+      return (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-3">
+            <h3 className="font-bold text-slate-900 text-sm">📝 Master Notes & Quy Định SCM</h3>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input
+                  type="text"
+                  placeholder="Tìm kiếm ghi chú..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+              <button onClick={onAdd} className="bg-brand-600 text-white text-xs px-3 py-2 rounded-lg whitespace-nowrap">+ Thêm Ghi Chú</button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filtered.length === 0 ? (
+              <p className="text-xs text-slate-500 italic col-span-2 text-center py-6">Không tìm thấy ghi chú nào.</p>
+            ) : (
+              filtered.map(note => (
+                <div key={note.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
+                  <span className="text-[10px] font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">{note.category}</span>
+                  <h4 className="font-bold text-slate-900 text-sm">{note.title}</h4>
+                  <p className="text-xs text-slate-600">{note.content}</p>
+                  <div className="flex justify-end space-x-1 pt-2 border-t">
+                    <button onClick={() => onEdit(note)} className="p-1 text-slate-600"><i data-lucide="edit-3" className="w-3.5 h-3.5"></i></button>
+                    <button onClick={() => onDelete(note.id)} className="p-1 text-red-500"><i data-lucide="trash-2" className="w-3.5 h-3.5"></i></button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function NccVattuMatrixView({ matrixData, onAdd, onEdit, onDelete }) {
+      const [search, setSearch] = useState('');
+      const filtered = useMemo(() => {
+        return matrixData.filter(m => 
+          m.nccName.toLowerCase().includes(search.toLowerCase()) ||
+          m.materialName.toLowerCase().includes(search.toLowerCase()) ||
+          m.preferredRank.toLowerCase().includes(search.toLowerCase())
+        );
+      }, [matrixData, search]);
+
+      return (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-3">
+            <h3 className="font-bold text-slate-900 text-sm">🔗 NCC × Vật Tư Matrix</h3>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input
+                  type="text"
+                  placeholder="Tìm kiếm ánh xạ..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+              <button onClick={onAdd} className="bg-brand-600 text-white text-xs px-3 py-2 rounded-lg whitespace-nowrap">+ Thêm Ánh Xạ</button>
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-100 text-slate-700 border-b font-semibold text-[11px]">
+                  <th className="p-3">NCC</th>
+                  <th className="p-3">Mặt Hàng</th>
+                  <th className="p-3">Lead Time</th>
+                  <th className="p-3">Xếp Hạng</th>
+                  <th className="p-3 text-center">Thao Tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {filtered.length === 0 ? (
+                  <tr><td colSpan="5" className="text-center py-6 text-slate-500">Không tìm thấy dữ liệu matrix.</td></tr>
+                ) : (
+                  filtered.map(item => (
+                    <tr key={item.id} className="hover:bg-slate-50">
+                      <td className="p-3 font-bold">{item.nccName}</td>
+                      <td className="p-3 font-semibold text-emerald-800">{item.materialName}</td>
+                      <td className="p-3 font-mono">{item.leadTime}</td>
+                      <td className="p-3"><span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-bold">{item.preferredRank}</span></td>
+                      <td className="p-3 text-center space-x-1">
+                        <button onClick={() => onEdit(item)} className="p-1 text-slate-600"><i data-lucide="edit-3" className="w-4 h-4"></i></button>
+                        <button onClick={() => onDelete(item.id)} className="p-1 text-red-500"><i data-lucide="trash-2" className="w-4 h-4"></i></button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    function FollowUpView({ orders, onZaloMessage, onEdit, onOpenQuotes }) {
+      const [search, setSearch] = useState('');
+      const filtered = useMemo(() => {
+        return orders.filter(o => 
+          o.id.toLowerCase().includes(search.toLowerCase()) ||
+          (o.item && o.item.toLowerCase().includes(search.toLowerCase())) ||
+          (o.ncc && o.ncc.toLowerCase().includes(search.toLowerCase())) ||
+          (o.waitingFor && o.waitingFor.toLowerCase().includes(search.toLowerCase()))
+        );
+      }, [orders, search]);
+
+      return (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-3">
+            <h3 className="font-bold text-slate-900 text-sm">Follow-up Đang Chờ Phản Hồi / Báo Giá</h3>
+            <div className="relative flex-1 sm:w-64">
+              <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="text"
+                placeholder="Tìm kiếm follow-up..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filtered.length === 0 ? (
+              <p className="text-xs text-slate-500 italic col-span-2 text-center py-6">Không có dữ liệu follow-up phù hợp.</p>
+            ) : (
+              filtered.map(order => (
+                <div key={order.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="font-mono text-xs font-bold bg-slate-100 px-2 py-0.5 rounded">{order.id}</span>
+                    <span className="text-xs font-mono font-bold text-purple-700">Deadline: {order.deadline}</span>
+                  </div>
+                  <h4 className="font-bold text-slate-900 text-xs">
+                    {order.items?.map(i => `${i.itemName} [${i.lineId}]`).join(', ') || order.item}
+                  </h4>
+                  <p className="text-xs text-slate-600">NCC hỏi: <strong className="text-slate-800">{order.ncc}</strong></p>
+                  <div className="p-2.5 bg-purple-50/60 rounded-lg text-xs space-y-1">
+                    <p className="text-purple-800 font-semibold">Đang Chờ: {order.waitingFor}</p>
+                    <p className="text-slate-800 font-medium">Next Action: <strong className="text-red-700">{order.nextAction}</strong></p>
+                  </div>
+                  <div className="flex justify-end space-x-2 pt-1 border-t">
+                    <button onClick={() => onOpenQuotes(order)} className="bg-sky-600 hover:bg-sky-500 text-white text-xs px-3 py-1.5 rounded font-bold">Quản Lý RFQs</button>
+                    <button onClick={() => onZaloMessage(order)} className="bg-brand-600 hover:bg-brand-500 text-white text-xs px-3 py-1.5 rounded font-bold">Tạo Zalo</button>
+                    <button onClick={() => onEdit(order)} className="bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs px-3 py-1.5 rounded font-medium">Sửa</button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function HandoverView({ orders }) {
+      const [search, setSearch] = useState('');
+      const filtered = useMemo(() => {
+        return orders.filter(o => 
+          o.id.toLowerCase().includes(search.toLowerCase()) ||
+          (o.item && o.item.toLowerCase().includes(search.toLowerCase())) ||
+          (o.ncc && o.ncc.toLowerCase().includes(search.toLowerCase())) ||
+          (o.nextAction && o.nextAction.toLowerCase().includes(search.toLowerCase()))
+        );
+      }, [orders, search]);
+
+      return (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm">Biên Bản Bàn Giao Ca & Lịch Sử Thay Đổi SCM</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Ghi nhận thời gian Order, tiến độ hiện tại, việc cần làm gấp và lịch sử chỉnh sửa.</p>
+            </div>
+            <div className="relative flex-1 sm:w-64">
+              <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="text"
+                placeholder="Tìm kiếm bàn giao..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+          </div>
+          <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 font-semibold border-b text-[11px]">
+                    <th className="p-3">ID Order</th>
+                    <th className="p-3">Thời Gian Order</th>
+                    <th className="p-3">Lần Sửa Cuối</th>
+                    <th className="p-3">Mặt Hàng / LineItems</th>
+                    <th className="p-3">NCC</th>
+                    <th className="p-3">Tiến Độ Hiện Tại</th>
+                    <th className="p-3">Next Action</th>
+                    <th className="p-3">Lịch Sử Thay Đổi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {filtered.length === 0 ? (
+                    <tr><td colSpan="8" className="text-center py-6 text-slate-500">Không tìm thấy dữ liệu bàn giao.</td></tr>
+                  ) : (
+                    filtered.map(o => (
+                      <tr key={o.id} className="hover:bg-slate-50">
+                        <td className="p-3 font-mono font-bold">{o.id}</td>
+                        <td className="p-3 font-mono text-[11px] text-slate-600">{o.orderTime || '---'}</td>
+                        <td className="p-3 font-mono text-[11px] text-brand-700 font-semibold">{o.lastModified || o.orderTime || '---'}</td>
+                        <td className="p-3 font-semibold">{o.items?.map(i => `${i.itemName} [${i.lineId}]`).join(', ') || o.item}</td>
+                        <td className="p-3">{o.ncc}</td>
+                        <td className="p-3 text-slate-700">{o.progress || '---'}</td>
+                        <td className="p-3 font-bold text-red-700">{o.nextAction || '---'}</td>
+                        <td className="p-3 text-[11px] text-slate-500">
+                          <ul className="list-disc pl-4 space-y-0.5">
+                            {o.history && o.history.length > 0 ? (
+                              o.history.map((h, idx) => <li key={idx}>{h}</li>)
+                            ) : (
+                              <li>Chưa có lịch sử</li>
+                            )}
+                          </ul>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function ZaloDraftModal({ order, nccList, onClose }) {
+      const [selectedNcc, setSelectedNcc] = useState(nccList[0]?.id || '');
+      const [copied, setCopied] = useState(false);
+
+      const draftText = useMemo(() => {
+        const nccObj = nccList.find(n => n.id === selectedNcc);
+        const contactName = nccObj ? `${nccObj.title || 'Anh/Chị'} ${nccObj.contactName}` : 'Anh/Chị';
+        
+        let msg = `DẠ EM CHÀO ${contactName.toUpperCase()} - ${nccObj?.nccName || ''}\n`;
+        msg += `Em gửi thông tin RFQ đợt báo giá cho đơn hàng [${order.id}]:\n\n`;
+
+        if (order.items && order.items.length > 0) {
+          order.items.forEach((it, idx) => {
+            msg += `${idx + 1}. [${it.lineId}] ${it.itemName}\n`;
+            if (it.spec) msg += `   - Quy cách: ${it.spec}\n`;
+            msg += `   - Số lượng: ${it.quantity} ${it.unit}\n`;
+          });
+        } else {
+          msg += `- Mặt hàng: ${order.item}\n`;
+        }
+
+        msg += `\n⏰ Nhờ ${contactName} hỗ trợ gửi lại báo giá giúp em trước ${order.deadline || '16:00'}.\n`;
+        msg += `Em cảm ơn ${contactName} nhiều ạ!`;
+        return msg;
+      }, [order, selectedNcc, nccList]);
+
+      const handleCopy = () => {
+        const textarea = document.createElement('textarea');
+        textarea.value = draftText;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      };
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-slate-900 text-base">Soạn Tin Zalo RFQ Nhanh</h3>
+              <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Gửi Cho NCC Nào?</label>
+                <select value={selectedNcc} onChange={(e) => setSelectedNcc(e.target.value)} className="w-full p-2 border rounded font-semibold bg-white">
+                  {nccList.map(n => <option key={n.id} value={n.id}>{n.nccName} ({n.contactName})</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Nội dung tin nhắn Zalo:</label>
+                <textarea
+                  rows="9"
+                  readOnly
+                  value={draftText}
+                  className="w-full p-3 border rounded-lg bg-slate-50 font-mono text-xs text-slate-800 leading-relaxed"
+                ></textarea>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center pt-2 border-t">
+              <span className="text-[11px] text-slate-500 font-medium">{copied ? '✅ Đã sao chép vào bộ nhớ tạm!' : 'Sẵn sàng dán vào Zalo.'}</span>
+              <div className="flex space-x-2">
+                <button onClick={onClose} className="px-3 py-1.5 border rounded font-semibold text-slate-700 text-xs">Đóng</button>
+                <button onClick={handleCopy} className="px-4 py-1.5 bg-blue-600 text-white rounded font-bold hover:bg-blue-500 text-xs flex items-center space-x-1.5">
+                  <i data-lucide="copy" className="w-4 h-4"></i>
+                  <span>Copy Tin Zalo</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function NccModal({ ncc, onClose, onSave }) {
+      const [formData, setFormData] = useState({
+        id: ncc?.id || '',
+        nccName: ncc?.nccName || '',
+        title: ncc?.title || 'Chị',
+        contactName: ncc?.contactName || '',
+        phone: ncc?.phone || '',
+        mail: ncc?.mail || '',
+        notes: ncc?.notes || ''
+      });
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-slate-900 text-base">{ncc ? 'Sửa Nhà Cung Cấp' : 'Thêm Nhà Cung Cấp Mới'}</h3>
+              <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); onSave(formData); }} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Tên Công Ty / Nhà Cung Cấp *</label>
+                <input type="text" required placeholder="Nhập tên NCC..." value={formData.nccName} onChange={(e) => setFormData({...formData, nccName: e.target.value})} className="w-full p-2 border rounded font-bold" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Danh Xưng *</label>
+                <div className="flex space-x-4 mt-1">
+                  <label className="flex items-center space-x-1 font-normal cursor-pointer">
+                    <input type="radio" name="title" value="Anh" checked={formData.title === 'Anh'} onChange={(e) => setFormData({...formData, title: e.target.value})} />
+                    <span>Anh</span>
+                  </label>
+                  <label className="flex items-center space-x-1 font-normal cursor-pointer">
+                    <input type="radio" name="title" value="Chị" checked={formData.title === 'Chị'} onChange={(e) => setFormData({...formData, title: e.target.value})} />
+                    <span>Chị</span>
+                  </label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Tên Người Liên Hệ</label>
+                <input type="text" placeholder="Nhập tên người liên hệ..." value={formData.contactName} onChange={(e) => setFormData({...formData, contactName: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Số Điện Thoại</label>
+                <input type="text" placeholder="Nhập số điện thoại..." value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Mail</label>
+                <input type="email" placeholder="Nhập địa chỉ email..." value={formData.mail} onChange={(e) => setFormData({...formData, mail: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Ghi Chú NCC</label>
+                <textarea rows="2" placeholder="Nhập ghi chú NCC..." value={formData.notes} onChange={(e) => setFormData({...formData, notes: e.target.value})} className="w-full p-2 border rounded"></textarea>
+              </div>
+              <div className="flex justify-end space-x-2 pt-2 border-t">
+                <button type="button" onClick={onClose} className="px-3 py-1.5 border rounded font-semibold text-slate-700">Hủy</button>
+                <button type="submit" className="px-4 py-1.5 bg-brand-600 text-white rounded font-semibold hover:bg-brand-500">Lưu NCC</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    function MaterialModal({ material, nccList, onClose, onSave }) {
+      const [formData, setFormData] = useState({
+        id: material?.id || '',
+        itemName: material?.itemName || '',
+        spec: material?.spec || '',
+        unit: material?.unit || 'Cái',
+        refPrice: material?.refPrice || '0',
+        ncc: material?.ncc || (nccList[0]?.nccName || ''),
+        notes: material?.notes || ''
+      });
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-slate-900 text-base">{material ? 'Sửa Mã Vật Tư' : 'Thêm Mã Vật Tư Mới'}</h3>
+              <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); onSave(formData); }} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-brand-700 mb-1">Mã Hàng (Mã gốc catalog) *</label>
+                <input type="text" required placeholder="VD: VT-LANH-01..." value={formData.id} onChange={(e) => setFormData({...formData, id: e.target.value})} className="w-full p-2 border rounded font-mono font-bold bg-brand-50/50" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Tên Hàng (ITEM) *</label>
+                <input type="text" required placeholder="Nhập tên hàng..." value={formData.itemName} onChange={(e) => setFormData({...formData, itemName: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Quy Cách / Spec</label>
+                <input type="text" placeholder="Model, kích thước..." value={formData.spec} onChange={(e) => setFormData({...formData, spec: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Đơn Vị Tính (UNIT)</label>
+                  <input type="text" placeholder="Cái, Bộ, Kg..." value={formData.unit} onChange={(e) => setFormData({...formData, unit: e.target.value})} className="w-full p-2 border rounded" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Đơn Giá Tham Khảo (VNĐ)</label>
+                  <input type="text" placeholder="1,500,000" value={formData.refPrice} onChange={(e) => setFormData({...formData, refPrice: e.target.value})} className="w-full p-2 border rounded" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">NCC Mặc Định</label>
+                <select value={formData.ncc} onChange={(e) => setFormData({...formData, ncc: e.target.value})} className="w-full p-2 border rounded bg-white font-medium">
+                  {nccList.map(n => <option key={n.id} value={n.nccName}>{n.nccName}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Ghi Chú</label>
+                <textarea rows="2" placeholder="Ghi chú thêm..." value={formData.notes} onChange={(e) => setFormData({...formData, notes: e.target.value})} className="w-full p-2 border rounded"></textarea>
+              </div>
+              <div className="flex justify-end space-x-2 pt-3 border-t">
+                <button type="button" onClick={onClose} className="px-4 py-2 border rounded font-semibold text-slate-700">Hủy</button>
+                <button type="submit" className="px-4 py-2 bg-brand-600 text-white rounded font-semibold hover:bg-brand-500">Lưu Vật Tư</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    function MasterNotesModal({ note, onClose, onSave }) {
+      const [formData, setFormData] = useState({
+        id: note?.id || '',
+        category: note?.category || 'Quy Định Mua Hàng',
+        title: note?.title || '',
+        content: note?.content || '',
+        author: note?.author || 'Purchasing'
+      });
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-slate-900 text-base">{note ? 'Sửa Ghi Chú' : 'Thêm Ghi Chú Mới'}</h3>
+              <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); onSave(formData); }} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Phân Loại *</label>
+                <input type="text" required value={formData.category} onChange={(e) => setFormData({...formData, category: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Tiêu Đề Ghi Chú *</label>
+                <input type="text" required value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} className="w-full p-2 border rounded font-bold" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Nội Dung</label>
+                <textarea rows="4" required value={formData.content} onChange={(e) => setFormData({...formData, content: e.target.value})} className="w-full p-2 border rounded"></textarea>
+              </div>
+              <div className="flex justify-end space-x-2 pt-2 border-t">
+                <button type="button" onClick={onClose} className="px-3 py-1.5 border rounded font-semibold text-slate-700">Hủy</button>
+                <button type="submit" className="px-4 py-1.5 bg-brand-600 text-white rounded font-semibold hover:bg-brand-500">Lưu Ghi Chú</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    function NccVattuMatrixModal({ matrixItem, nccList, onClose, onSave }) {
+      const [formData, setFormData] = useState({
+        id: matrixItem?.id || '',
+        nccName: matrixItem?.nccName || (nccList[0]?.nccName || ''),
+        materialName: matrixItem?.materialName || '',
+        leadTime: matrixItem?.leadTime || '1-3 ngày',
+        preferredRank: matrixItem?.preferredRank || 'NCC Ưu Tiên'
+      });
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-slate-900 text-base">{matrixItem ? 'Sửa Ánh Xạ Matrix' : 'Thêm Ánh Xạ NCC × Vật Tư'}</h3>
+              <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); onSave(formData); }} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Nhà Cung Cấp *</label>
+                <select value={formData.nccName} onChange={(e) => setFormData({...formData, nccName: e.target.value})} className="w-full p-2 border rounded bg-white">
+                  {nccList.map(n => <option key={n.id} value={n.nccName}>{n.nccName}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Mặt Hàng Chuyên Dụng *</label>
+                <input type="text" required value={formData.materialName} onChange={(e) => setFormData({...formData, materialName: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Lead Time Trung Bình</label>
+                <input type="text" value={formData.leadTime} onChange={(e) => setFormData({...formData, leadTime: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Xếp Hạng NCC</label>
+                <input type="text" value={formData.preferredRank} onChange={(e) => setFormData({...formData, preferredRank: e.target.value})} className="w-full p-2 border rounded" />
+              </div>
+              <div className="flex justify-end space-x-2 pt-2 border-t">
+                <button type="button" onClick={onClose} className="px-3 py-1.5 border rounded font-semibold text-slate-700">Hủy</button>
+                <button type="submit" className="px-4 py-1.5 bg-brand-600 text-white rounded font-semibold hover:bg-brand-500">Lưu Matrix</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
