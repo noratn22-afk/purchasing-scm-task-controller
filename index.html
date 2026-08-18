@@ -2234,9 +2234,7 @@
                     <th className="p-3">Tên Hàng (ITEM)</th>
                     <th className="p-3">Quy Cách / Spec</th>
                     <th className="p-3">Đơn Vị Tính</th>
-                    <td className="p-3 text-right font-mono font-bold text-emerald-700">
-  {item.refPrice ? Number(item.refPrice).toLocaleString('en-US') : 0}
-</td>
+                    <th className="p-3 text-right">Đơn Giá Tham Khảo (VNĐ)</th>
                     <th className="p-3">NCC Mặc Định</th>
                     <th className="p-3">Ghi Chú</th>
                     <th className="p-3 text-center">Thao Tác</th>
@@ -2253,7 +2251,9 @@
                         <td className="p-3 font-bold text-slate-900">{item.itemName}</td>
                         <td className="p-3 text-slate-600">{item.spec}</td>
                         <td className="p-3 font-semibold text-brand-700">{item.unit}</td>
-                        <td className="p-3 text-right font-mono font-bold text-emerald-700">{item.refPrice}</td>
+       <td className="p-3 text-right font-mono font-bold text-emerald-700">
+  {item.refPrice ? Number(item.refPrice).toLocaleString('en-US') : 0}
+</td>
                         <td className="p-3 font-medium text-slate-800">{item.ncc}</td>
                         <td className="p-3 text-slate-500 italic">{item.notes}</td>
                         <td className="p-3 text-center space-x-1 whitespace-nowrap">
