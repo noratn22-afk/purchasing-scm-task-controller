@@ -332,6 +332,7 @@
       const [editingMatrix, setEditingMatrix] = useState(null);
 
       const [zaloModalOrder, setZaloModalOrder] = useState(null);
+      const [dnttModalOrder, setDnttModalOrder] = useState(null);
       const [confirmModal, setConfirmModal] = useState({ open: false, title: '', message: '', onConfirm: null });
 
       const [sheetUrl, setSheetUrl] = useState(() => localStorage.getItem('scm_sheet_api_url') || '');
@@ -402,26 +403,56 @@
         const waiting = orders.filter(o => o.finalStatus === 'PENDING' && o.waitingFor && o.waitingFor !== 'Không').length;
         const quoteCount = orders.filter(o => (o.stage || 'BÁO GIÁ') === 'BÁO GIÁ').length;
         const orderCount = orders.filter(o => o.stage === 'ORDER').length;
-        return { total, pending, completed, highRisk, waiting, quoteCount, orderCount };
+        const waitingInvoice = orders.filter(o => o.stage === 'ORDER' && (!o.invoice || o.invoice.documentStatus !== 'RECEIVED')).length;
+        const dnttDone = orders.filter(o => !!o.dntt).length;
+        return { total, pending, completed, highRisk, waiting, quoteCount, orderCount, waitingInvoice, dnttDone };
       }, [orders]);
 
       const handleSaveOrder = (orderData) => {
         const nowString = new Date().toLocaleString('vi-VN');
         if (editingOrder) {
-          setOrders(prev => prev.map(o => o.id === orderData.id ? {
-            ...orderData,
-            lastModified: nowString,
-            history: [...(o.history || []), `${nowString} - Cập nhật thông tin Order & Line Items`]
-          } : o));
+          setOrders(prev => prev.map(o => {
+            if (o.id !== orderData.id) return o;
+            const becameOrder = o.stage !== 'ORDER' && orderData.stage === 'ORDER';
+            const invoice = orderData.stage === 'ORDER'
+              ? (orderData.invoice || o.invoice || {
+                  invoiceNo: '',
+                  issueDate: '',
+                  amount: '',
+                  documentStatus: 'WAITING'
+                })
+              : orderData.invoice;
+            return {
+              ...o,
+              ...orderData,
+              invoice,
+              dntt: orderData.dntt || o.dntt || null,
+              finalStatus: orderData.dntt ? 'COMPLETED' : orderData.finalStatus,
+              lastModified: nowString,
+              history: [
+                ...(o.history || []),
+                `${nowString} - Cập nhật thông tin Order & Line Items`,
+                ...(becameOrder ? [`${nowString} - Chuyển giai đoạn sang ORDER: kích hoạt theo dõi Hóa đơn VAT`] : [])
+              ]
+            };
+          }));
         } else {
           const newId = `ORD-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(orders.length + 1).padStart(2, '0')}`;
+          const invoice = orderData.stage === 'ORDER'
+            ? (orderData.invoice || { invoiceNo: '', issueDate: '', amount: '', documentStatus: 'WAITING' })
+            : orderData.invoice || null;
           const newOrder = {
             ...orderData,
             id: newId,
             stt: orders.length + 1,
             orderTime: orderData.orderTime || nowString,
             lastModified: nowString,
-            history: [`${nowString} - Tạo mới Order với ${orderData.items?.length || 0} line items`]
+            invoice,
+            dntt: orderData.dntt || null,
+            history: [
+              `${nowString} - Tạo mới Order với ${orderData.items?.length || 0} line items`,
+              ...(orderData.stage === 'ORDER' ? [`${nowString} - Order tạo ở giai đoạn ORDER: kích hoạt theo dõi Hóa đơn VAT`] : [])
+            ]
           };
           setOrders(prev => [newOrder, ...prev]);
         }
@@ -429,6 +460,42 @@
         setEditingOrder(null);
       };
 
+      const handleSaveInvoice = (orderId, invoiceData) => {
+        const nowString = new Date().toLocaleString('vi-VN');
+        setOrders(prev => prev.map(o => o.id === orderId ? {
+          ...o,
+          invoice: { ...(o.invoice || {}), ...invoiceData },
+          lastModified: nowString,
+          history: [...(o.history || []), `${nowString} - Cập nhật Hóa đơn VAT: ${invoiceData.invoiceNo || 'Chưa có số HĐ'}`]
+        } : o));
+      };
+
+      const handleCompleteDntt = (orderId, dnttData) => {
+        const nowString = new Date().toLocaleString('vi-VN');
+        const dnttId = dnttData.dnttNo || `DNTT-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(orders.findIndex(o => o.id === orderId) + 1).padStart(2, '0')}`;
+        setOrders(prev => prev.map(o => {
+          if (o.id !== orderId) return o;
+          return {
+            ...o,
+            dntt: {
+              ...dnttData,
+              dnttNo: dnttId,
+              status: 'COMPLETED',
+              completedAt: nowString
+            },
+            finalStatus: 'COMPLETED',
+            lastModified: nowString,
+            nextAction: 'Hoàn tất - Đã lập DNTT',
+            history: [
+              ...(o.history || []),
+              `${nowString} - Lập DNTT hóa đơn ${o.invoice?.invoiceNo || 'Chưa có số HĐ'}`,
+              `${nowString} - Gắn phiếu DNTT ${dnttId}`,
+              `${nowString} - Tự động chuyển trạng thái đơn sang HOÀN TẤT (COMPLETED)`
+            ]
+          };
+        }));
+        setDnttModalOrder(null);
+      };
       const handleUpdateOrderQuotesAndRfqs = (updatedOrder) => {
         const nowString = new Date().toLocaleString('vi-VN');
         setOrders(prev => prev.map(o => o.id === updatedOrder.id ? {
@@ -570,6 +637,19 @@
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vatTuList), "Vat_Tu");
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(masterNotes), "Master_Notes");
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(nccVatTuMatrix), "NCC_Vat_Tu_Matrix");
+        const invoiceRows = orders.filter(o => o.stage === 'ORDER').map(o => ({
+          OrderID: o.id,
+          NCC: o.ncc,
+          InvoiceNo: o.invoice?.invoiceNo || '',
+          InvoiceDate: o.invoice?.issueDate || '',
+          InvoiceAmount: o.invoice?.amount || '',
+          DocumentStatus: o.invoice?.documentStatus || 'WAITING',
+          DNTTNo: o.dntt?.dnttNo || '',
+          DNTTDate: o.dntt?.requestDate || '',
+          DNTTStatus: o.dntt?.status || 'NOT_DONE',
+          OrderStatus: o.finalStatus
+        }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(invoiceRows), "HoaDon_DNTT");
         XLSX.writeFile(wb, `SCM_Master_Controller_${new Date().toISOString().slice(0,10)}.xlsx`);
       };
 
@@ -638,6 +718,7 @@
                 <TabButton id="master_notes" icon="file-text" label={`📝 Master Notes (${masterNotes.length})`} activeTab={activeTab} setActiveTab={setActiveTab} />
                 <TabButton id="ncc_vattu" icon="link" label={`🔗 NCC × Vật Tư (${nccVatTuMatrix.length})`} activeTab={activeTab} setActiveTab={setActiveTab} />
                 <TabButton id="followup" icon="bell" label="Follow-up" badge={stats.highRisk} activeTab={activeTab} setActiveTab={setActiveTab} />
+                <TabButton id="invoice_payment" icon="receipt-text" label={`Hóa đơn & Thanh toán (${stats.waitingInvoice})`} badge={stats.waitingInvoice} activeTab={activeTab} setActiveTab={setActiveTab} />
                 <TabButton id="handover" icon="user-check" label="Bàn Giao & Lịch Sử" activeTab={activeTab} setActiveTab={setActiveTab} />
               </div>
             </div>
@@ -685,14 +766,27 @@
                 }}
                 onStageChange={(id, stage) => {
                   const nowStr = new Date().toLocaleString('vi-VN');
-                  setOrders(prev => prev.map(o => o.id === id ? {
-                    ...o,
-                    stage: stage,
-                    lastModified: nowStr,
-                    history: [...(o.history || []), `${nowStr} - Chuyển giai đoạn sang: ${stage}`]
-                  } : o));
+                  setOrders(prev => prev.map(o => {
+                    if (o.id !== id) return o;
+                    const becameOrder = o.stage !== 'ORDER' && stage === 'ORDER';
+                    return {
+                      ...o,
+                      stage,
+                      invoice: stage === 'ORDER'
+                        ? (o.invoice || { invoiceNo: '', issueDate: '', amount: '', documentStatus: 'WAITING' })
+                        : o.invoice,
+                      lastModified: nowStr,
+                      history: [
+                        ...(o.history || []),
+                        `${nowStr} - Chuyển giai đoạn sang: ${stage}`,
+                        ...(becameOrder ? [`${nowStr} - Kích hoạt khu vực Hóa đơn VAT & theo dõi DNTT`] : [])
+                      ]
+                    };
+                  }));
                 }}
                 onZaloMessage={(order) => setZaloModalOrder(order)}
+                onInvoice={(order) => setDnttModalOrder({ type: 'invoice', order })}
+                onDntt={(order) => setDnttModalOrder({ type: 'dntt', order })}
               />
             )}
 
@@ -738,6 +832,15 @@
                 onZaloMessage={(order) => setZaloModalOrder(order)}
                 onEdit={(order) => { setEditingOrder(order); setIsOrderModalOpen(true); }}
                 onOpenQuotes={(order) => { setSelectedQuoteOrder(order); setIsQuoteModalOpen(true); }}
+              />
+            )}
+
+            {activeTab === 'invoice_payment' && (
+              <InvoicePaymentView
+                orders={orders}
+                onEdit={(order) => { setEditingOrder(order); setIsOrderModalOpen(true); }}
+                onInvoice={(order) => setDnttModalOrder({ type: 'invoice', order })}
+                onDntt={(order) => setDnttModalOrder({ type: 'dntt', order })}
               />
             )}
 
@@ -841,6 +944,25 @@
               order={zaloModalOrder} 
               nccList={nccList}
               onClose={() => setZaloModalOrder(null)} 
+            />
+          )}
+
+          {dnttModalOrder?.type === 'invoice' && (
+            <InvoiceModal
+              order={dnttModalOrder.order}
+              onClose={() => setDnttModalOrder(null)}
+              onSave={(invoiceData) => {
+                handleSaveInvoice(dnttModalOrder.order.id, invoiceData);
+                setDnttModalOrder(null);
+              }}
+            />
+          )}
+
+          {dnttModalOrder?.type === 'dntt' && (
+            <DnttModal
+              order={dnttModalOrder.order}
+              onClose={() => setDnttModalOrder(null)}
+              onComplete={(dnttData) => handleCompleteDntt(dnttModalOrder.order.id, dnttData)}
             />
           )}
 
@@ -985,6 +1107,20 @@
               <p className="text-[11px] font-bold text-emerald-800 uppercase">Hoàn Tất 🟢</p>
               <p className="text-2xl font-extrabold text-emerald-600 mt-1">{stats.completed}</p>
             </div>
+            <div className="bg-orange-50/80 p-3.5 rounded-xl border border-orange-200 shadow-sm">
+              <p className="text-[11px] font-bold text-orange-800 uppercase">Chờ Hóa Đơn 🧾</p>
+              <div className="flex items-baseline justify-between mt-1">
+                <span className="text-2xl font-extrabold text-orange-700">{stats.waitingInvoice}</span>
+                <button onClick={() => setActiveTab('invoice_payment')} className="text-[11px] font-semibold text-orange-700 hover:underline">Xem</button>
+              </div>
+            </div>
+            <div className="bg-teal-50/80 p-3.5 rounded-xl border border-teal-200 shadow-sm">
+              <p className="text-[11px] font-bold text-teal-800 uppercase">Đã Làm DNTT 💳</p>
+              <div className="flex items-baseline justify-between mt-1">
+                <span className="text-2xl font-extrabold text-teal-700">{stats.dnttDone}</span>
+                <button onClick={() => setActiveTab('invoice_payment')} className="text-[11px] font-semibold text-teal-700 hover:underline">Xem</button>
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1055,7 +1191,7 @@
       );
     }
 
-    function OrderTrackerView({ orders, searchQuery, setSearchQuery, statusFilter, setStatusFilter, riskFilter, setRiskFilter, stageFilter, setStageFilter, onEdit, onDelete, onOpenQuotes, onStatusChange, onStageChange, onZaloMessage }) {
+    function OrderTrackerView({ orders, searchQuery, setSearchQuery, statusFilter, setStatusFilter, riskFilter, setRiskFilter, stageFilter, setStageFilter, onEdit, onDelete, onOpenQuotes, onStatusChange, onStageChange, onZaloMessage, onInvoice, onDntt }) {
       const filteredOrders = useMemo(() => {
         return orders.filter(order => {
           const matchesSearch = 
@@ -1110,6 +1246,7 @@
                     <th className="p-3">Giai Đoạn</th>
                     <th className="p-3">Danh Sách Items (Mỗi Item có lineId riêng)</th>
                     <th className="p-3">Theo Dõi NCC & Báo Giá</th>
+                    <th className="p-3 min-w-[230px]">Theo Dõi Hóa Đơn & DNTT</th>
                     <th className="p-3">Thời Gian Order</th>
                     <th className="p-3">Next Action</th>
                     <th className="p-3 text-center">Risk</th>
@@ -1119,7 +1256,7 @@
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {filteredOrders.length === 0 ? (
-                    <tr><td colSpan="10" className="text-center py-8 text-slate-500">Không tìm thấy order nào.</td></tr>
+                    <tr><td colSpan="11" className="text-center py-8 text-slate-500">Không tìm thấy order nào.</td></tr>
                   ) : (
                     filteredOrders.map(order => {
                       const totalQuotesCount = order.items?.reduce((acc, item) => acc + (item.quotes?.length || 0), 0) || 0;
@@ -1178,6 +1315,33 @@
                               </div>
                             </div>
                           </td>
+                          <td className="p-3">
+                            {order.stage === 'ORDER' ? (
+                              <div className={`rounded-lg border p-2 ${order.dntt ? 'bg-emerald-50 border-emerald-200' : order.invoice?.documentStatus === 'RECEIVED' ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-300'}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className={`text-[10px] font-extrabold ${order.dntt ? 'text-emerald-700' : order.invoice?.documentStatus === 'RECEIVED' ? 'text-blue-700' : 'text-amber-700'}`}>
+                                    {order.dntt ? '✓ DNTT ĐÃ LÀM' : order.invoice?.documentStatus === 'RECEIVED' ? '✓ ĐÃ CÓ HÓA ĐƠN' : '⏳ CHỜ HÓA ĐƠN'}
+                                  </span>
+                                  {order.invoice?.invoiceNo && <span className="font-mono text-[10px] text-slate-600">HĐ: {order.invoice.invoiceNo}</span>}
+                                </div>
+                                {order.invoice?.amount && <div className="text-[10px] text-slate-600 mt-1">Giá trị: <b>{order.invoice.amount}đ</b></div>}
+                                <div className="flex gap-1.5 mt-2">
+                                  <button onClick={() => onInvoice(order)} className="px-2 py-1 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-50">
+                                    {order.invoice?.documentStatus === 'RECEIVED' ? 'Sửa HĐ' : 'Nhập HĐ VAT'}
+                                  </button>
+                                  <button
+                                    onClick={() => onDntt(order)}
+                                    disabled={!order.invoice || order.invoice.documentStatus !== 'RECEIVED' || !!order.dntt}
+                                    className={`px-2 py-1 rounded text-[10px] font-bold ${order.invoice?.documentStatus === 'RECEIVED' && !order.dntt ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                                  >
+                                    {order.dntt ? 'DNTT ✓' : 'Làm DNTT hđ'}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-slate-400 italic">Chỉ kích hoạt khi ORDER</span>
+                            )}
+                          </td>
                           <td className="p-3 font-mono text-[11px] text-slate-600">{order.orderTime || '---'}</td>
                           <td className="p-3 font-bold text-slate-900 bg-amber-50/50">{order.nextAction}</td>
                           <td className="p-3 text-center">
@@ -1192,6 +1356,11 @@
                           </td>
                           <td className="p-3 text-center space-x-1 whitespace-nowrap">
                             <button onClick={() => onOpenQuotes(order)} className="p-1 text-sky-600 hover:bg-sky-50 rounded" title="Báo giá & RFQs"><i data-lucide="calculator" className="w-4 h-4"></i></button>
+                            {order.stage === 'ORDER' && (
+                              <button onClick={() => onDntt(order)} disabled={!order.invoice || order.invoice.documentStatus !== 'RECEIVED' || !!order.dntt} className={`p-1 rounded ${order.invoice?.documentStatus === 'RECEIVED' && !order.dntt ? 'text-brand-600 hover:bg-brand-50' : 'text-slate-300 cursor-not-allowed'}`} title="Làm DNTT hđ">
+                                <i data-lucide="file-check-2" className="w-4 h-4"></i>
+                              </button>
+                            )}
                             <button onClick={() => onZaloMessage(order)} className="p-1 text-blue-600 hover:bg-blue-50 rounded" title="Tạo Zalo"><i data-lucide="message-square" className="w-4 h-4"></i></button>
                             <button onClick={() => onEdit(order)} className="p-1 text-slate-600 hover:bg-slate-100 rounded" title="Sửa"><i data-lucide="edit-3" className="w-4 h-4"></i></button>
                             <button onClick={() => onDelete(order.id)} className="p-1 text-red-500 hover:bg-red-50 rounded" title="Xóa"><i data-lucide="trash-2" className="w-4 h-4"></i></button>
@@ -1240,7 +1409,9 @@
         finalStatus: order?.finalStatus || 'PENDING',
         notes: order?.notes || '',
         history: order?.history || [],
-        rfqs: order?.rfqs || []
+        rfqs: order?.rfqs || [],
+        invoice: order?.invoice || { invoiceNo: '', issueDate: '', amount: '', documentStatus: 'WAITING' },
+        dntt: order?.dntt || null
       });
 
       const [selectedItems, setSelectedItems] = useState(initialItems);
@@ -1367,6 +1538,49 @@
                   <input type="text" placeholder="VD: Chị Mai - Purchasing" value={formData.requester} onChange={(e) => setFormData({...formData, requester: e.target.value})} className="w-full p-2 border rounded" />
                 </div>
               </div>
+
+              {formData.stage === 'ORDER' && (
+                <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 space-y-3 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <i data-lucide="receipt-text" className="w-5 h-5 text-amber-700"></i>
+                        <h4 className="font-extrabold text-amber-900 text-sm">HÓA ĐƠN VAT — ĐANG CHỜ XỬ LÝ</h4>
+                        <span className="animate-pulse bg-red-100 text-red-700 px-2 py-0.5 rounded-full text-[10px] font-black">ORDER → NHẬP HĐ</span>
+                      </div>
+                      <p className="text-[11px] text-amber-800 mt-1">Số HĐ không bắt buộc — có thể bổ sung sau. Ngày xuất, Giá trị HĐ và Trạng thái chứng từ cần được theo dõi.</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Số HĐ</label>
+                      <input type="text" value={formData.invoice?.invoiceNo || ''} onChange={(e) => setFormData({...formData, invoice: {...(formData.invoice || {}), invoiceNo: e.target.value}})} placeholder="Không bắt buộc" className="w-full p-2 border border-amber-200 rounded bg-white" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Ngày xuất *</label>
+                      <input type="date" value={formData.invoice?.issueDate || ''} onChange={(e) => setFormData({...formData, invoice: {...(formData.invoice || {}), issueDate: e.target.value}})} className="w-full p-2 border border-amber-200 rounded bg-white" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Giá trị HĐ *</label>
+                      <input type="text" value={formData.invoice?.amount || ''} onChange={(e) => setFormData({...formData, invoice: {...(formData.invoice || {}), amount: e.target.value}})} placeholder="VD: 18,500,000" className="w-full p-2 border border-amber-200 rounded bg-white" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Trạng thái chứng từ *</label>
+                      <select value={formData.invoice?.documentStatus || 'WAITING'} onChange={(e) => setFormData({...formData, invoice: {...(formData.invoice || {}), documentStatus: e.target.value}})} className="w-full p-2 border border-amber-200 rounded bg-white font-semibold">
+                        <option value="WAITING">⏳ Chờ HĐ</option>
+                        <option value="RECEIVED">✓ Đã nhận HĐ</option>
+                        <option value="CHECKING">🔎 Đang kiểm tra</option>
+                        <option value="REJECTED">⚠️ Cần bổ sung</option>
+                      </select>
+                    </div>
+                  </div>
+                  {formData.dntt && (
+                    <div className="bg-emerald-100 border border-emerald-300 rounded-lg p-2 text-[11px] text-emerald-800">
+                      ✓ Đã lập DNTT: <b>{formData.dntt.dnttNo}</b> — {formData.dntt.completedAt || ''}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* KHU VỰC THÊM MẶT HÀNG TỪ DANH MỤC KHÁO SÁT */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
@@ -2435,6 +2649,142 @@
                 </div>
               ))
             )}
+          </div>
+        </div>
+      );
+    }
+
+
+    function InvoicePaymentView({ orders, onEdit, onInvoice, onDntt }) {
+      const [filter, setFilter] = useState('ALL');
+      const [search, setSearch] = useState('');
+      const data = useMemo(() => orders.filter(o => {
+        if (o.stage !== 'ORDER') return false;
+        const q = search.toLowerCase();
+        const matchesSearch = !q || o.id.toLowerCase().includes(q) || (o.ncc || '').toLowerCase().includes(q) ||
+          (o.items || []).some(i => (i.itemName || '').toLowerCase().includes(q));
+        const status = o.dntt ? 'DNTT_DONE' : o.invoice?.documentStatus === 'RECEIVED' ? 'INVOICE_RECEIVED' : 'WAITING_INVOICE';
+        return matchesSearch && (filter === 'ALL' || status === filter);
+      }), [orders, filter, search]);
+
+      const waiting = orders.filter(o => o.stage === 'ORDER' && (!o.invoice || o.invoice.documentStatus !== 'RECEIVED')).length;
+      const done = orders.filter(o => !!o.dntt).length;
+
+      return (
+        <div className="space-y-5">
+          <div>
+            <h2 className="text-xl font-extrabold text-slate-900">Theo dõi Hóa đơn & Thanh toán</h2>
+            <p className="text-xs text-slate-500 mt-1">Màn hình tập trung cho Purchasing / Kế toán: Order → Hóa đơn VAT → DNTT → Hoàn tất.</p>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4"><p className="text-[11px] font-bold text-amber-800 uppercase">Đang chờ HĐ</p><p className="text-2xl font-black text-amber-700 mt-1">{waiting}</p></div>
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4"><p className="text-[11px] font-bold text-blue-800 uppercase">Đã nhận HĐ</p><p className="text-2xl font-black text-blue-700 mt-1">{orders.filter(o => o.stage === 'ORDER' && o.invoice?.documentStatus === 'RECEIVED' && !o.dntt).length}</p></div>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4"><p className="text-[11px] font-bold text-emerald-800 uppercase">Đã làm DNTT</p><p className="text-2xl font-black text-emerald-700 mt-1">{done}</p></div>
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4"><p className="text-[11px] font-bold text-slate-600 uppercase">ORDER</p><p className="text-2xl font-black text-slate-800 mt-1">{orders.filter(o => o.stage === 'ORDER').length}</p></div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row gap-3">
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm Order / NCC / mặt hàng..." className="flex-1 p-2 border rounded-lg text-xs" />
+            <select value={filter} onChange={e => setFilter(e.target.value)} className="p-2 border rounded-lg text-xs font-semibold">
+              <option value="ALL">Tất cả chứng từ</option>
+              <option value="WAITING_INVOICE">⏳ Chờ HĐ</option>
+              <option value="INVOICE_RECEIVED">✓ Đã nhận HĐ / Chờ DNTT</option>
+              <option value="DNTT_DONE">✓ Đã làm DNTT</option>
+            </select>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-100 border-b text-[11px] uppercase">
+                  <tr>
+                    <th className="p-3">Order</th><th className="p-3">NCC</th><th className="p-3">Mặt hàng</th><th className="p-3">Hóa đơn VAT</th><th className="p-3">DNTT</th><th className="p-3">Trạng thái đơn</th><th className="p-3">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {data.map(o => (
+                    <tr key={o.id} className="hover:bg-slate-50">
+                      <td className="p-3 font-mono font-bold">{o.id}</td>
+                      <td className="p-3 font-semibold">{o.ncc}</td>
+                      <td className="p-3">{(o.items || []).map(i => i.itemName).join(', ')}</td>
+                      <td className="p-3">
+                        <div className="font-semibold">{o.invoice?.invoiceNo || 'Chưa có số HĐ'}</div>
+                        <div className="text-[10px] text-slate-500">{o.invoice?.issueDate || 'Chưa có ngày'} · {o.invoice?.amount || 'Chưa có giá trị'}</div>
+                        <span className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${o.invoice?.documentStatus === 'RECEIVED' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                          {o.invoice?.documentStatus === 'RECEIVED' ? 'ĐÃ NHẬN' : 'CHỜ HĐ'}
+                        </span>
+                      </td>
+                      <td className="p-3">{o.dntt ? <span className="text-emerald-700 font-bold">✓ {o.dntt.dnttNo}</span> : <span className="text-slate-400">Chưa làm</span>}</td>
+                      <td className="p-3"><span className={`px-2 py-1 rounded text-[10px] font-bold ${o.finalStatus === 'COMPLETED' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{o.finalStatus}</span></td>
+                      <td className="p-3 whitespace-nowrap space-x-1">
+                        <button onClick={() => onInvoice(o)} className="px-2 py-1 border rounded bg-white font-bold hover:bg-slate-50">{o.invoice?.documentStatus === 'RECEIVED' ? 'Sửa HĐ' : 'Nhập HĐ'}</button>
+                        <button onClick={() => onDntt(o)} disabled={!o.invoice || o.invoice.documentStatus !== 'RECEIVED' || !!o.dntt} className={`px-2 py-1 rounded font-bold ${o.invoice?.documentStatus === 'RECEIVED' && !o.dntt ? 'bg-brand-600 text-white' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}>Làm DNTT hđ</button>
+                        <button onClick={() => onEdit(o)} className="p-1 text-slate-600" title="Mở chi tiết"><i data-lucide="edit-3" className="w-4 h-4"></i></button>
+                      </td>
+                    </tr>
+                  ))}
+                  {data.length === 0 && <tr><td colSpan="7" className="p-8 text-center text-slate-400">Không có Order phù hợp.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function InvoiceModal({ order, onClose, onSave }) {
+      const [formData, setFormData] = useState(order.invoice || { invoiceNo: '', issueDate: '', amount: '', documentStatus: 'WAITING' });
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div><h3 className="font-bold text-slate-900">Hóa đơn VAT — {order.id}</h3><p className="text-xs text-slate-500">Số HĐ không bắt buộc, có thể bổ sung sau.</p></div>
+              <button onClick={onClose} className="p-1 text-slate-400"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div><label className="block font-bold mb-1">Số HĐ</label><input value={formData.invoiceNo || ''} onChange={e => setFormData({...formData, invoiceNo:e.target.value})} className="w-full p-2 border rounded" placeholder="Không bắt buộc" /></div>
+              <div><label className="block font-bold mb-1">Ngày xuất *</label><input type="date" value={formData.issueDate || ''} onChange={e => setFormData({...formData, issueDate:e.target.value})} className="w-full p-2 border rounded" /></div>
+              <div><label className="block font-bold mb-1">Giá trị HĐ *</label><input value={formData.amount || ''} onChange={e => setFormData({...formData, amount:e.target.value})} className="w-full p-2 border rounded" placeholder="VD: 18,500,000" /></div>
+              <div><label className="block font-bold mb-1">Trạng thái chứng từ *</label><select value={formData.documentStatus || 'WAITING'} onChange={e => setFormData({...formData, documentStatus:e.target.value})} className="w-full p-2 border rounded bg-white font-semibold"><option value="WAITING">⏳ Chờ HĐ</option><option value="RECEIVED">✓ Đã nhận HĐ</option><option value="CHECKING">🔎 Đang kiểm tra</option><option value="REJECTED">⚠️ Cần bổ sung</option></select></div>
+            </div>
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <button onClick={onClose} className="px-4 py-2 border rounded text-xs font-semibold">Hủy</button>
+              <button onClick={() => onSave(formData)} className="px-4 py-2 bg-brand-600 text-white rounded text-xs font-bold">Lưu Hóa đơn</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function DnttModal({ order, onClose, onComplete }) {
+      const [formData, setFormData] = useState({
+        dnttNo: '',
+        requestDate: new Date().toISOString().slice(0,10),
+        requester: order.requester || '',
+        amount: order.invoice?.amount || '',
+        note: ''
+      });
+      const canSubmit = order.invoice?.documentStatus === 'RECEIVED';
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div><h3 className="font-bold text-slate-900">Làm DNTT hóa đơn — {order.id}</h3><p className="text-xs text-slate-500">Hoàn tất bước này sẽ tự động gắn phiếu DNTT và chuyển đơn sang HOÀN TẤT.</p></div>
+              <button onClick={onClose} className="p-1 text-slate-400"><i data-lucide="x" className="w-5 h-5"></i></button>
+            </div>
+            {!canSubmit && <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-xs font-semibold">Chưa thể làm DNTT: cần cập nhật Hóa đơn VAT ở trạng thái “Đã nhận HĐ”.</div>}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div><label className="block font-bold mb-1">Số DNTT</label><input value={formData.dnttNo} onChange={e => setFormData({...formData, dnttNo:e.target.value})} placeholder="Để trống để hệ thống tự sinh" className="w-full p-2 border rounded" /></div>
+              <div><label className="block font-bold mb-1">Ngày DNTT *</label><input type="date" value={formData.requestDate} onChange={e => setFormData({...formData, requestDate:e.target.value})} className="w-full p-2 border rounded" /></div>
+              <div><label className="block font-bold mb-1">Người đề nghị</label><input value={formData.requester} onChange={e => setFormData({...formData, requester:e.target.value})} className="w-full p-2 border rounded" /></div>
+              <div><label className="block font-bold mb-1">Giá trị DNTT</label><input value={formData.amount} onChange={e => setFormData({...formData, amount:e.target.value})} className="w-full p-2 border rounded" /></div>
+              <div className="md:col-span-2"><label className="block font-bold mb-1">Ghi chú xử lý</label><textarea rows="3" value={formData.note} onChange={e => setFormData({...formData, note:e.target.value})} className="w-full p-2 border rounded" placeholder="Thông tin bàn giao cho Kế toán..." /></div>
+            </div>
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <button onClick={onClose} className="px-4 py-2 border rounded text-xs font-semibold">Hủy</button>
+              <button disabled={!canSubmit} onClick={() => onComplete(formData)} className={`px-4 py-2 rounded text-xs font-bold ${canSubmit ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}>Hoàn tất DNTT</button>
+            </div>
           </div>
         </div>
       );
